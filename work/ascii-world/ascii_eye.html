@@ -1,0 +1,845 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>the eye / an ascii film</title>
+<style>
+  html,body{margin:0;height:100%;background:#020308;overflow:hidden;user-select:none;-webkit-user-select:none}
+  #stage{position:fixed;inset:0;background:radial-gradient(ellipse at 50% 42%,#070b16 0%,#020308 75%)}
+  canvas{display:block}
+  .scan{position:fixed;inset:0;pointer-events:none;z-index:3;
+    background:repeating-linear-gradient(to bottom,rgba(0,0,0,0) 0 2px,rgba(0,0,0,.13) 2px 3px,rgba(0,0,0,0) 3px 4px)}
+  .vig{position:fixed;inset:0;pointer-events:none;z-index:4;
+    background:radial-gradient(ellipse at center,rgba(0,0,0,0) 55%,rgba(0,0,0,.45) 100%)}
+  #hud{position:fixed;right:12px;bottom:9px;z-index:5;font:11px/1.35 "DejaVu Sans Mono",Consolas,Menlo,monospace;
+    color:#5a7186;opacity:.42;letter-spacing:.5px;user-select:none}
+  #err{position:fixed;left:8px;top:6px;z-index:9;font:11px "DejaVu Sans Mono",monospace;color:#ff5555;white-space:pre;display:none}
+  @keyframes fl{0%,100%{opacity:1}50%{opacity:.985}}
+  #c{animation:fl 3.7s steps(3,end) infinite}
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="c"></canvas></div>
+<div class="scan"></div><div class="vig"></div>
+<div id="hud">[click] replay &nbsp; [space] pause &nbsp; [f] fullscreen</div>
+<div id="err"></div>
+<noscript style="color:#889;font-family:monospace;position:fixed;left:20px;top:20px">this film needs javascript.</noscript>
+<script>
+"use strict";
+/* =====================================================================
+   THE EYE - an ascii film
+   a close-up eye (brow, lashes, iris) opens, looks around, then the
+   camera falls through the pupil into space: a rotating ascii earth,
+   stars, galaxies, nebulae. everything is characters on a grid.
+   ===================================================================== */
+
+/* ---------------- tiny utils ---------------- */
+const clamp=(x,a,b)=>x<a?a:x>b?b:x;
+const lerp=(a,b,t)=>a+(b-a)*t;
+const sstep=(a,b,x)=>{const t=clamp((x-a)/((b-a)||1e-9),0,1);return t*t*(3-2*t);};
+const gauss=(x,m,s)=>Math.exp(-(x-m)*(x-m)/(2*s*s));
+const eIO=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+const eO=t=>1-Math.pow(1-t,3);
+const eOB=t=>{const c=1.55,c3=c+1;return 1+c3*Math.pow(t-1,3)+c*Math.pow(t-1,2);};
+const TAU=Math.PI*2;
+
+/* keyframes: pts=[[t,v,ease?],...] sorted by t */
+function kf(t,pts){
+  if(t<=pts[0][0])return pts[0][1];
+  for(let k=1;k<pts.length;k++){
+    if(t<=pts[k][0]){
+      const a=pts[k-1],b=pts[k],f=clamp((t-a[0])/(b[0]-a[0]),0,1);
+      return lerp(a[1],b[1],b[2]?b[2](f):eIO(f));
+    }
+  }
+  return pts[pts.length-1][1];
+}
+/* 2d keyframes: pts=[[t,x,y,ease?],...] */
+function kf2(t,pts){
+  if(t<=pts[0][0])return[pts[0][1],pts[0][2]];
+  for(let k=1;k<pts.length;k++){
+    if(t<=pts[k][0]){
+      const a=pts[k-1],b=pts[k],f=clamp((t-a[0])/(b[0]-a[0]),0,1);
+      const e=b[3]?b[3](f):eIO(f);
+      return[lerp(a[1],b[1],e),lerp(a[2],b[2],e)];
+    }
+  }
+  const l=pts[pts.length-1];return[l[1],l[2]];
+}
+
+/* ---------------- deterministic noise ---------------- */
+const PERM=new Uint8Array(512);
+{let s=20260101;const rnd=()=>{s=(s*16807)%2147483647;return s/2147483647;};
+ const p=new Uint8Array(256);for(let i=0;i<256;i++)p[i]=i;
+ for(let i=255;i>0;i--){const j=(rnd()*(i+1))|0;const q=p[i];p[i]=p[j];p[j]=q;}
+ for(let i=0;i<512;i++)PERM[i]=p[i&255];}
+const fadeq=t=>t*t*(3-2*t);
+const h2i=(x,y)=>PERM[(PERM[x&255]+(y&255))&255];
+const h2=(x,y)=>h2i(x,y)/255;
+const h3i=(x,y,z)=>PERM[(PERM[(PERM[x&255]+(y&255))&255]+(z&255))&255];
+function vn2(x,y){
+  const X=Math.floor(x),Y=Math.floor(y),fx=fadeq(x-X),fy=fadeq(y-Y);
+  const A=h2i(X,Y),B=h2i(X+1,Y),C=h2i(X,Y+1),D=h2i(X+1,Y+1);
+  const ab=A+(B-A)*fx,cd=C+(D-C)*fx;
+  return (ab+(cd-ab)*fy)/255;
+}
+function fbm2(x,y,o){let a=.5,f=1,s=0,n=0;for(let i=0;i<o;i++){s+=a*vn2(x*f,y*f);n+=a;a*=.5;f*=2.03;}return s/n;}
+function vn3(x,y,z){
+  const X=Math.floor(x),Y=Math.floor(y),Z=Math.floor(z);
+  const fx=fadeq(x-X),fy=fadeq(y-Y),fz=fadeq(z-Z);
+  const c000=h3i(X,Y,Z),c100=h3i(X+1,Y,Z),c010=h3i(X,Y+1,Z),c110=h3i(X+1,Y+1,Z);
+  const c001=h3i(X,Y,Z+1),c101=h3i(X+1,Y,Z+1),c011=h3i(X,Y+1,Z+1),c111=h3i(X+1,Y+1,Z+1);
+  const x00=c000+(c100-c000)*fx,x10=c010+(c110-c010)*fx,x01=c001+(c101-c001)*fx,x11=c011+(c111-c011)*fx;
+  const y0=x00+(x10-x00)*fy,y1=x01+(x11-x01)*fy;
+  return (y0+(y1-y0)*fz)/255;
+}
+function fbm3(x,y,z,o){let a=.5,f=1,s=0,n=0;for(let i=0;i<o;i++){s+=a*vn3(x*f,y*f,z*f);n+=a;a*=.5;f*=2.07;}return s/n;}
+
+/* ---------------- character ramp & palette ---------------- */
+/* ordered dark (space) -> bright (dense ink) */
+const RAMP=" .`'-^\",:;~+=!?*ilI|/\\()[]{}tfcjrxnuvzJUYXZOQL0oahkbdpqwmWM#%8&B@$";
+const CI={};for(let i=0;i<RAMP.length;i++)CI[RAMP[i]]=i;
+
+const RAMP_DEF={
+  dark:["#0a0705","#141008","#1f180d","#2b2110","#382b13","#463617","#55411c","#665024"],
+  skin:["#22110a","#341b0d","#482611","#5f3316","#79431d","#935728","#ac6c35","#c48349","#dc9d5f","#eeb980","#f9d2a4","#ffe9c8"],
+  sclera:["#1e222c","#2b303d","#3a4150","#4b5468","#606b84","#7987a4","#93a2bf","#aebbd6","#c9d4ea","#e4ebf7","#f4f8fd"],
+  vein:["#2c1114","#431a1e","#5d2429","#782f35","#934046"],
+  iris:["#040c17","#071624","#0a202f","#0d2b3f","#113a53","#154969","#1a5c86","#2074a3","#2d8fc0","#45abd6","#66c6e7","#93ddf2","#c4effb","#eafcff"],
+  gold:["#201305","#35200a","#4c2e0c","#663f0f","#825313","#a06a18","#bf8524","#dca43c","#f4c964","#ffe89c"],
+  white:["#2e3339","#4a5058","#6b727c","#8f97a2","#b5bdc8","#dde2ea","#ffffff"],
+  space:["#060911","#0b1220","#121b30","#1a2742","#233557","#2e456d","#3b5786","#4c6ca4","#6083c2","#7a9ddc","#98b8ee","#bcd6f8","#e7f2ff"],
+  warm:["#2c1508","#45230b","#613410","#7f4716","#a05e1f","#c27a2f","#df9a48","#f6bd6c"],
+  ocean:["#04162c","#062647","#093765","#0d4a83","#12639e","#1a7cb6","#2b97cb","#4db3dd","#7ccfeb","#aee5f6"],
+  land:["#0d1f0e","#16290f","#203815","#2c481d","#3a5b27","#4c7032","#628440","#7b9553","#97a56c","#b6b48b","#d5cd9f"],
+  ice:["#2a343f","#3f4f61","#5a7191","#7793b6","#96b4d4","#b8d2ea","#dcedf9"],
+  cloud:["#39424f","#515d6e","#6d7b90","#8b9ab0","#adbbd0","#d0dae8","#f1f6fc"],
+  atmo:["#071f2d","#0b3849","#0f536b","#14748f","#1d94b5","#30b4d3","#54cfe9","#83e3f5","#b4f0fb","#e2fbff"],
+  nebA:["#0a0821","#141039","#201a55","#2c2673","#3a348f","#4a44ab","#5b55c6"],
+  nebB:["#1d0718","#2e0e2a","#41173f","#562457","#6f3473","#8a488f","#a661ad"],
+  nebC:["#071f1d","#0b302d","#104441","#165b56","#1f756d","#2a9187","#38ada0"]
+};
+const RN={},PAL=[],ROFF=[],RLEN=[];
+{let i=0;for(const k in RAMP_DEF){RN[k]=i;ROFF[i]=PAL.length;const arr=RAMP_DEF[k];RLEN[i]=arr.length;
+  for(let c=0;c<arr.length;c++)PAL.push(arr[c]);i++;}}
+
+/* ---------------- canvas, grid, glyph atlas ---------------- */
+const cv=document.getElementById('c');
+const ctx=cv.getContext('2d');
+const FONTFAM='"DejaVu Sans Mono","Consolas","Menlo","Courier New",monospace';
+let dpr=1,vw=0,vh=0,cols=0,rows=0,cellW=12,cellH=20,ox=0,oy=0,fontPx=18,qLevel=0;
+let lum,rampT,ramp,ovr;                       /* per-cell buffers */
+let colEx,colU,colAU,colYU,colYD,colYC,colYB,colBT,colVein,colVeinY;
+let atlas=null;
+
+function sizeGrid(){
+  vw=innerWidth;vh=innerHeight;
+  dpr=qLevel>=1?1:Math.min(devicePixelRatio||1,2);
+  cellH=clamp(Math.round(vh/52),11,26);
+  if(qLevel>=2)cellH=Math.round(cellH*1.35);
+  cellW=Math.max(6,Math.round(cellH*0.62));
+  cols=Math.max(40,Math.floor(vw/cellW));
+  rows=Math.max(24,Math.floor(vh/cellH));
+  ox=Math.round((vw-cols*cellW)/2);oy=Math.round((vh-rows*cellH)/2);
+  cv.width=Math.max(1,Math.floor(vw*dpr));cv.height=Math.max(1,Math.floor(vh*dpr));
+  cv.style.width=vw+'px';cv.style.height=vh+'px';
+  fontPx=Math.round(cellH*0.92);
+  const N=cols*rows;
+  lum=new Float32Array(N);rampT=new Float32Array(N);
+  ramp=new Uint8Array(N);ovr=new Int8Array(N).fill(-1);
+  colEx=new Float32Array(cols);colU=new Float32Array(cols);colAU=new Float32Array(cols);
+  colYU=new Float32Array(cols);colYD=new Float32Array(cols);colYC=new Float32Array(cols);
+  colYB=new Float32Array(cols);colBT=new Float32Array(cols);
+  colVein=new Float32Array(cols);colVeinY=new Float32Array(cols);
+  buildAtlas();
+}
+function buildAtlas(){
+  atlas=document.createElement('canvas');
+  atlas.width=Math.ceil(cellW*RAMP.length*dpr);
+  atlas.height=Math.ceil(cellH*PAL.length*dpr);
+  const a=atlas.getContext('2d');
+  a.setTransform(dpr,0,0,dpr,0,0);
+  a.font=fontPx+'px '+FONTFAM;
+  a.textAlign='center';a.textBaseline='alphabetic';
+  const by=cellH*0.76;
+  for(let ci=0;ci<PAL.length;ci++){
+    a.fillStyle=PAL[ci];
+    for(let gi=0;gi<RAMP.length;gi++)
+      a.fillText(RAMP[gi],gi*cellW+cellW*0.5,ci*cellH+by);
+  }
+}
+
+/* directional glyph for strokes */
+function dirChar(dx,dy){
+  const a=Math.abs(dx),b=Math.abs(dy);
+  if(b>a*2.3)return CI['|'];
+  if(a>b*2.3)return CI['-'];
+  return(dx*dy>0)?CI['\\']:CI['/'];
+}
+
+/* ---------------- final blit + phosphor bloom ---------------- */
+const bgEye=[5,3,2],bgSpace=[1,2,8];
+let canFilter=('filter' in ctx);
+function blit(starA){
+  const bc0=Math.round(lerp(bgEye[0],bgSpace[0],starA)),
+        bc1=Math.round(lerp(bgEye[1],bgSpace[1],starA)),
+        bc2=Math.round(lerp(bgEye[2],bgSpace[2],starA));
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.fillStyle='rgb('+bc0+','+bc1+','+bc2+')';
+  ctx.fillRect(0,0,vw,vh);
+  const sw=cellW*dpr,sh=cellH*dpr,RL=RAMP.length;
+  for(let j=0;j<rows;j++){
+    const dy=oy+j*cellH,row=j*cols;
+    for(let i=0;i<cols;i++){
+      const k=row+i;
+      const rt=rampT[k];
+      if(rt<0.02&&ovr[k]<0)continue;
+      let ch=ovr[k];
+      if(ch<0){ch=(clamp(lum[k],0,0.999)*RL)|0;if(ch===0)continue;}
+      const rp=ramp[k],len=RLEN[rp];
+      const ci=ROFF[rp]+Math.min(len-1,(rt*len)|0);
+      ctx.drawImage(atlas,ch*sw,ci*sh,sw,sh,ox+i*cellW,dy,cellW,cellH);
+    }
+  }
+  bloomPass();
+}
+function bloomPass(){
+  if(!canFilter)return;
+  ctx.save();
+  ctx.setTransform(1,0,0,1,0,0);
+  ctx.globalCompositeOperation='lighter';
+  ctx.globalAlpha=0.36;
+  ctx.filter='blur('+Math.max(2,Math.round(2.6*dpr))+'px)';
+  ctx.drawImage(cv,0,0);
+  ctx.restore();
+}
+
+/* ---------------- text rendered into the grid ---------------- */
+const tc=document.createElement('canvas');
+function gridText(str,x,y,px,bright,rp,revealFrac){
+  tc.width=cols;tc.height=rows;
+  const g=tc.getContext('2d');
+  g.font='bold '+px+'px '+FONTFAM;
+  g.fillStyle='#fff';g.textBaseline='top';
+  const w=g.measureText(str).width;
+  const cx=x<0?Math.round((cols-w)/2):x;
+  g.fillText(str,cx,y);
+  const d=g.getImageData(0,0,cols,rows).data;
+  const rw=(revealFrac==null?1:revealFrac)*w;
+  for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){
+    const a=d[(j*cols+i)*4+3]/255;
+    if(a>0.06&&(i-cx)<rw){
+      const k=j*cols+i,v=a*bright;
+      if(v>rampT[k]*0.85){
+        ramp[k]=rp;rampT[k]=Math.max(rampT[k],v);
+        lum[k]=Math.max(lum[k],a*0.95);
+        ovr[k]=-1;
+      }
+    }
+  }
+}
+
+/* =====================================================================
+   SCENE 1 - THE EYE
+   ===================================================================== */
+let skL=0,skR=0,skT=0;
+function renderEye(t,S,fade){
+  const brx=Math.sin(t*0.42)*2.4,bry=Math.sin(t*0.31+1.2)*1.7;   /* breathing drift */
+  const ECx=vw*0.5+brx,ECy=vh*0.56+bry;
+  const AW=Math.min(vw*0.375,vh*0.66);          /* aperture half width */
+  const maxUp=AW*0.58,maxDn=AW*0.335;
+  const op=S.open,up=maxUp*op;
+  const dn=maxDn*Math.pow(op,1.2);
+  const IR=AW*0.53,PR=IR*S.pupil;
+  const gx=S.gx*AW*0.30,gy=S.gy*maxUp*0.40;
+  const icx=ECx+gx,icy=ECy+gy;
+  const sqx=1-0.14*Math.abs(S.gx);
+  const Z=S.zoom,iZ=1/Z;
+  const upen=0.8*cellH;
+  const wamp=S.warp;
+  const wetBoost=1+0.5*(1-sstep(0.22,0.62,op));
+  const gain=1+0.22*(1-sstep(0.4,2.6,t));   /* pre-dawn brightness on the closed lid */
+  const SPK=clamp(Math.round(IR/cellW*1.8),26,72);
+  const cSk=RN.skin,cDk=RN.dark,cSc=RN.sclera,cVn=RN.vein,cIr=RN.iris,cGd=RN.gold,cWh=RN.white,cSp=RN.space;
+
+  /* lid / crease / brow curves (world coords, eye-local x) */
+  const lidUpAt=ex=>{const u=ex/AW,au=Math.max(0,1-u*u);
+    return -up*Math.pow(au,0.60)*(1+0.10*u)-0.05*up*u;};
+  const lidDnAt=ex=>{const u=ex/AW,au=Math.max(0,1-u*u);
+    return dn*Math.pow(au,0.85);};
+  const creaseAt=ex=>{const u=ex/AW,au=Math.max(0,1-u*u);
+    return lidUpAt(ex)-maxUp*(0.16+0.13*op)*Math.pow(au,0.5);};
+  const browAt=ex=>{const u=ex/AW,bu=Math.max(0,1-Math.pow((u-0.12)/1.06,2));
+    return -maxUp*(0.80+0.42*Math.pow(bu,0.6));};
+  const browThAt=ex=>{const u=ex/AW;
+    return maxUp*0.175*(1-0.62*sstep(0.30,0.98,u))*(1-0.30*sstep(-0.55,-1,u));};
+
+  /* sclera veins (wavy implicit curves) */
+  const veins=[
+    {x0:-0.94*AW,x1:-0.10*AW,y0:0.06*maxUp,a:0.05*maxUp,f:0.021,b:0.03*maxUp,p:1.2},
+    {x0:-0.90*AW,x1:-0.25*AW,y0:0.17*maxUp,a:0.04*maxUp,f:0.030,b:0.05*maxUp,p:4.1},
+    {x0:0.28*AW,x1:0.88*AW,y0:0.02*maxUp,a:0.035*maxUp,f:0.026,b:0.04*maxUp,p:2.6}
+  ];
+
+  /* per-column precompute */
+  for(let i=0;i<cols;i++){
+    const px=ox+(i+0.5)*cellW;
+    const wx=ECx+(px-ECx)*iZ;
+    const ex=wx-ECx;
+    const u=ex/AW,au=Math.max(0,1-u*u);
+    colEx[i]=ex;colU[i]=u;colAU[i]=au;
+    colYU[i]=lidUpAt(ex);colYD[i]=lidDnAt(ex);colYC[i]=creaseAt(ex);
+    colYB[i]=browAt(ex);colBT[i]=browThAt(ex);
+    let vv=0,vy=0;
+    for(let v=0;v<veins.length;v++){
+      const vn=veins[v];
+      if(ex>vn.x0&&ex<vn.x1){
+        const s=1-Math.abs((ex-vn.x0)/(vn.x1-vn.x0)*2-1);
+        if(s>vv){vv=s;vy=vn.y0+vn.a*Math.sin(ex*vn.f+vn.p)+vn.b*Math.sin(ex*vn.f*2.7+vn.p*2);}
+      }
+    }
+    colVein[i]=vv;colVeinY[i]=vy;
+  }
+
+  /* skin shading (sets skL/skR/skT) */
+  function skinAt(i,ex,ey,u,yU,yD,yC){
+    const yB=colYB[i],bt=colBT[i];
+    if(Math.abs(ey-yB)<bt*0.58&&u>-1.02&&u<1.02){          /* brow mass */
+      const hn=fbm2(ex*0.055+8.1,ey*0.055+2.2);
+      skL=0.15+0.26*hn;skR=cDk;skT=0.24+0.42*hn;return;
+    }
+    let ls=0.64+0.16*clamp(0.55-u*0.28-(ey/(maxUp*2.2))*0.30,0,1);
+    ls+=(fbm2(ex*0.021+9.7,ey*0.021+4.3)-0.5)*0.13;
+    if(ey<yC){                                              /* brow zone / forehead */
+      ls-=0.12*gauss(ey-(yB+bt*0.55+0.10*maxUp),0,0.15*maxUp);
+      skL=ls;skR=cSk;skT=clamp(ls,0,1);return;
+    }
+    if(ey<yU){                                              /* upper lid plateau */
+      const q=clamp((ey-yC)/((yU-yC)||1e-6),0,1);
+      ls+=-0.17*gauss(q,0.10,0.13)
+          +0.22*gauss(q,0.48,0.30)*(0.8+0.2*Math.sin(t*0.7+u*3))
+          -0.24*gauss(q,0.96,0.09);
+      skL=ls;skR=cSk;skT=clamp(ls,0,1);return;
+    }
+    if(ey>yD){                                              /* lower lid & below */
+      const q=(ey-yD)/(0.55*maxDn+1e-6);
+      ls+=-0.20*gauss(q,0.05,0.10)+0.10*gauss(q,0.42,0.28)-0.12*sstep(0.85,1.6,q);
+      ls*=0.94;
+      skL=ls;skR=cSk;skT=clamp(ls*0.96,0,1);return;
+    }
+    /* inside aperture (boundary blend) */
+    if(ey<(yU+yD)*0.5){const q=clamp((ey-yC)/((yU-yC)||1e-6),0,1);ls-=0.20*gauss(q,1.0,0.2);}
+    else{const q=(ey-yD)/(0.55*maxDn+1e-6);ls-=0.18*gauss(q,0.05,0.10);}
+    skL=ls;skR=cSk;skT=clamp(ls,0,1);
+  }
+
+  /* ---------- main per-cell pass ---------- */
+  const t60=(t*60)|0;
+  for(let j=0;j<rows;j++){
+    const py=oy+(j+0.5)*cellH;
+    const ey=(ECy+(py-ECy)*iZ)-ECy;
+    const row=j*cols;
+    for(let i=0;i<cols;i++){
+      const ex=colEx[i],u=colU[i];
+      const yU=colYU[i],yD=colYD[i],yC=colYC[i];
+      const dU=ey-yU,dD=yD-ey;
+      const inAper=(dU>-upen&&dD>-upen&&Math.abs(u)<1.03);
+      let eyeL=-1,eyeR=0,eyeT=0,skinL=-1,skinR=0,skinT=0;
+      if(inAper){
+        const kIn=sstep(-upen*0.6,upen*0.7,Math.min(dU,dD))*sstep(1.015,0.965,Math.abs(u));
+        if(kIn>0.015){
+          /* ---- eye content ---- */
+          const ddx=(ex-icx)/sqx,ddy=ey-icy;
+          const rr=Math.hypot(ddx,ddy);
+          if(rr<IR){
+            const th=Math.atan2(ddy,ddx);
+            const pupilEdge=PR*(1+0.05*Math.sin(th*6+2.5)+0.03*Math.sin(th*13+1));
+            if(rr<pupilEdge){                              /* pupil */
+              eyeL=0.05+0.05*fbm2(ex*0.05+3.1,ey*0.05);
+              eyeR=cDk;eyeT=0.28+0.25*sstep(pupilEdge*0.7,pupilEdge,rr);
+            }else{                                         /* iris body */
+              const q=rr/IR;
+              const wob=(vn2(Math.cos(th)*1.4+7.7,Math.sin(th)*1.4+3.1)-0.5)*2.6;
+              const s1=Math.sin(th*SPK+wob*3),s2=Math.sin(th*((SPK*0.5)|0)-wob*2+1.7);
+              const cry=fbm2(ddx*0.011+4.4,ddy*0.011);
+              let base=0.40+0.34*sstep(0.30,0.44,q)*(1-sstep(0.50,0.62,q));
+              base*=1-0.60*sstep(0.86,1.0,q);              /* limbal ring */
+              let li=base+(s1*0.58+s2*0.32)*(0.35+0.65*sstep(0.18,0.75,q))-cry*0.17;
+              li-=0.13*sstep(0.30,0.20,q);                 /* pupil border */
+              const gz=sstep(0.50,0.36,q)*(1-sstep(0.12,0.26,q));  /* gold inner ring */
+              eyeR=(gz+(vn2(ex*0.05,ey*0.05+9.9)-0.5)*0.30>0.38)?cGd:cIr;
+              eyeL=clamp(li,0,1);eyeT=clamp(li,0,1);
+            }
+            const aoT=sstep(yU,yU+0.5*up,ey);              /* upper-lid shadow */
+            eyeL*=(0.70+0.30*aoT);eyeT*=(0.78+0.22*aoT);
+          }else{                                            /* sclera */
+            let sl=0.78;
+            sl-=0.16*Math.pow(Math.abs(u),1.6);
+            const aoT=sstep(yU,yU+0.5*up,ey);
+            sl*=(0.58+0.42*aoT);
+            sl*=0.87+0.13*sstep(yD-0.35*dn,yD,ey);
+            const vvm=colVein[i];
+            if(vvm>0.03){
+              const kv=(1-clamp(Math.abs(ey-colVeinY[i])/2.6,0,1))*vvm;
+              sl-=0.09*kv;if(kv>0.62)eyeR=cVn;
+            }
+            sl-=0.14*sstep(IR*1.26,IR*1.04,rr);            /* iris contact shadow */
+            sl+=0.08*gauss(u,-0.86,0.07);                  /* wet inner corner */
+            sl+=0.13*gauss(dD,1.6,2.6);                    /* lower waterline */
+            sl+=0.07*gauss(u,-0.90,0.035);                 /* caruncle glint */
+            if(u<-0.84){const cm=sstep(-0.84,-0.965,u);sl+=0.04*cm;sl*=1-0.22*cm;if(cm>0.6)eyeR=cVn;}
+            sl*=wetBoost;
+            eyeL=clamp(sl,0,1);eyeT=clamp(sl*0.92+0.08,0,1);
+            if(eyeR!==cVn)eyeR=cSc;
+          }
+          /* ---- corneal highlights: fixed to the light, iris slides under ---- */
+          const caS=0.945,saS=0.328;
+          const hx=ex+AW*0.295,hy=ey+maxUp*0.30;
+          const hxr=hx*caS+hy*saS,hyr=-hx*saS+hy*caS;
+          const q1=Math.pow(Math.abs(hxr)/(AW*0.058),4)+Math.pow(Math.abs(hyr)/(AW*0.038),4);
+          const g1=sstep(1.5,0.62,q1);
+          if(g1>0.03&&g1>eyeL*0.9){eyeL=Math.max(eyeL,g1);eyeT=Math.max(eyeT,g1);eyeR=cWh;}
+          const g2=0.62*sstep(1.75,0.4,Math.hypot(ex-AW*0.135,ey-maxUp*0.16)/(AW*0.030));
+          if(g2>0.03&&g2>eyeL*0.8){eyeL=Math.max(eyeL,g2*0.95);eyeT=Math.max(eyeT,g2);if(g2>0.35)eyeR=cWh;}
+          eyeL=clamp(eyeL,0,1);
+        }
+        if(kIn<0.985){skinAt(i,ex,ey,u,yU,yD,yC);skinL=skL;skinR=skR;skinT=skT;}
+      }else{
+        skinAt(i,ex,ey,u,yU,yD,yC);skinL=skL;skinR=skR;skinT=skT;
+      }
+      let cellL,cellR,cellT;
+      if(eyeL>=0&&skinL>=0){
+        const b=sstep(-upen*0.6,upen*0.7,Math.min(dU,dD))*sstep(1.015,0.965,Math.abs(u));
+        cellL=lerp(skinL,eyeL,b);cellT=lerp(skinT,eyeT,b);cellR=b>0.5?eyeR:skinR;
+      }
+      else if(eyeL>=0){cellL=eyeL;cellR=eyeR;cellT=eyeT;}
+      else{cellL=skinL;cellR=skinR;cellT=skinT;}
+      if(!(cellL>0))cellL=0;
+
+      /* vignette */
+      const px2=ox+(i+0.5)*cellW;
+      const vx=px2/vw*2-1,vy2=py/vh*2-1;
+      const vr=1-0.45*clamp(Math.hypot(vx*0.85,vy2*0.72)/1.1,0,1);
+      let ll=cellL*fade*vr*gain;
+      let rr2=cellT*(0.35+0.65*fade)*vr*lerp(1,gain,0.6);
+      let ch=-1;
+      /* warp streaks while falling into the pupil */
+      if(wamp>0.004){
+        const ang=Math.atan2(py-vh*0.5,px2-vw*0.5);
+        const bin=((ang/Math.PI+1)*13)|0;
+        const tb=Math.floor(t*15);
+        ll*=1-0.70*wamp;rr2*=1-0.55*wamp;
+        if(h2(bin,tb)>1-0.85*wamp){
+          ch=dirChar(Math.cos(ang),Math.sin(ang));
+          rr2=(0.25+0.65*h2(bin+31,tb))*wamp;
+          ll=0.75;cellR=cSp;
+        }
+      }
+      /* film grain */
+      ll=clamp(ll+(h2(i*7+t60,j*13)-0.5)*0.05,0,1);
+      const k=row+i;
+      lum[k]=ll;ramp[k]=cellR;rampT[k]=clamp(rr2,0,1);ovr[k]=ch;
+    }
+  }
+
+  /* ---------- hair painting (brow strokes + lashes) ---------- */
+  function stampCurve(x0,y0,cx0,cy0,x1,y1,strength){
+    const L=Math.hypot(x1-x0,y1-y0)*Z;
+    const n=clamp(Math.round(L/cellW*1.4),2,240);
+    for(let s=0;s<=n;s++){
+      const q=s/n,iq=1-q;
+      const wx=iq*iq*x0+2*iq*q*cx0+q*q*x1;
+      const wy=iq*iq*y0+2*iq*q*cy0+q*q*y1;
+      const ddx=2*iq*(cx0-x0)+2*q*(x1-cx0);
+      const ddy=2*iq*(cy0-y0)+2*q*(y1-cy0);
+      const px=ECx+wx*Z,py=ECy+wy*Z;
+      const i=((px-ox)/cellW)|0,j=((py-oy)/cellH)|0;
+      if(i<0||j<0||i>=cols||j>=rows)continue;
+      const k=j*cols+i;
+      const rt=strength*(0.42-0.22*q)*(0.8+0.2*h2(s,k&1023))*fade*(1-0.6*wamp);
+      if(rt>rampT[k]*0.55||ovr[k]<0){
+        ovr[k]=dirChar(ddx,ddy);ramp[k]=cDk;
+        rampT[k]=Math.max(rampT[k],rt);lum[k]=Math.max(lum[k],0.8);
+      }
+      if(q<0.35){
+        const k2=k+cols;
+        if(k2<cols*rows&&ovr[k2]<0){ovr[k2]=dirChar(ddx,ddy);ramp[k2]=cDk;rampT[k2]=rt*0.75;lum[k2]=0.8;}
+        const pl=Math.hypot(ddx,ddy)+1e-9;
+        const pi=i+Math.round(-ddy/pl),pj=j+Math.round(ddx/pl);
+        if(pi>=0&&pj>=0&&pi<cols&&pj<rows){const k3=pj*cols+pi;
+          if(ovr[k3]<0){ovr[k3]=dirChar(ddx,ddy);ramp[k3]=cDk;rampT[k3]=rt*0.6;lum[k3]=0.8;}}
+      }
+    }
+  }
+  /* brow hairs */
+  for(let k=0;k<130;k++){
+    const uk=-0.95+1.9*(h2(k,21)*0.94+0.03);
+    const exB=uk*AW;
+    const yB=browAt(exB),bt=browThAt(exB);
+    const y0=yB+(h2(k,33)-0.5)*bt*1.15;
+    const d=0.02*AW;
+    const slope=(browAt(exB+d)-browAt(exB-d))/(2*d);
+    const ang=Math.atan(slope)+(h2(k,44)-0.5)*0.45-0.15;
+    const len=bt*(0.45+0.75*h2(k,55));
+    const dx=Math.cos(ang),dy=Math.sin(ang);
+    stampCurve(exB,y0,exB+dx*len*0.5,y0+dy*len*0.5+ (h2(k,77)-0.5)*bt*0.2,exB+dx*len,y0+dy*len,0.22+0.50*h2(k,66));
+  }
+  /* upper lashes */
+  const nU=34;
+  for(let k=0;k<nU;k++){
+    const fk=k/(nU-1);
+    const uk=-0.86+1.74*Math.pow(fk,0.88)+(h2(k,3)-0.5)*0.05;
+    const exB=uk*AW;
+    const y0=lidUpAt(exB)+1.5;
+    const d=0.012*AW;
+    const slope=(lidUpAt(exB+d)-lidUpAt(exB-d))/(2*d);
+    let nx=slope,ny=-1;const nl=Math.hypot(nx,ny);nx/=nl;ny/=nl;
+    let tx=1,ty=slope;const tl=Math.hypot(tx,ty);tx/=tl;ty/=tl;
+    let dx=lerp(tx*0.9,nx,op),dy=lerp(ty*0.9+0.45,ny,op);
+    const dl=Math.hypot(dx,dy);dx/=dl;dy/=dl;
+    const fa=uk*0.45+(h2(k,7)-0.5)*0.5;
+    const cF=Math.cos(fa),sF=Math.sin(fa);
+    const rdx=dx*cF-dy*sF,rdy=dx*sF+dy*cF;
+    const len=maxUp*(0.13+0.085*Math.sin(Math.PI*clamp((uk+0.86)/1.72,0,1))+0.05*h2(k,9))*(0.62+0.38*op);
+    stampCurve(exB,y0,exB+rdx*len*0.45-rdy*len*0.28,y0+rdy*len*0.45+rdx*len*0.28,exB+rdx*len,y0+rdy*len,0.85);
+  }
+  /* lower lashes */
+  const nL=13;
+  for(let k=0;k<nL;k++){
+    const uk=-0.70+1.50*k/(nL-1)+(h2(k+60,3)-0.5)*0.06;
+    const exB=uk*AW;
+    const y0=lidDnAt(exB)-1;
+    const d=0.012*AW;
+    const slope=(lidDnAt(exB+d)-lidDnAt(exB-d))/(2*d);
+    let nx=-slope,ny=1;const nl=Math.hypot(nx,ny);nx/=nl;ny/=nl;
+    const fa=(h2(k+60,7)-0.5)*0.6+uk*0.2;
+    const cF=Math.cos(fa),sF=Math.sin(fa);
+    const dx=nx*cF-ny*sF,dy=nx*sF+ny*cF;
+    const len=maxUp*(0.05+0.03*h2(k+60,9))*(0.5+0.5*op);
+    stampCurve(exB,y0,exB+dx*len*0.5,y0+dy*len*0.5,exB+dx*len,y0+dy*len,0.65);
+  }
+}
+
+/* =====================================================================
+   SCENE 2 - SPACE (stars, nebulae, galaxies, earth)
+   ===================================================================== */
+let STARS=[],GALS=[],NEBS=[];
+function makeGalaxyPts(rnd){
+  const pts=[];
+  for(let arm=0;arm<2;arm++)for(let k=0;k<95;k++){
+    const th=0.5+k*0.085+arm*Math.PI;
+    const rr=0.045*Math.exp(0.165*th);
+    let x=rr*Math.cos(th),y=rr*Math.sin(th)*0.58;
+    const sc=0.014*(1+rr*5);
+    x+=(rnd()+rnd()-1)*sc;y+=(rnd()+rnd()-1)*sc;
+    pts.push({x,y,b:(0.25+0.65*rnd())*Math.exp(-rr*4.2)});
+  }
+  return pts;
+}
+function initSpace(){
+  let sr=987654321;
+  const rnd=()=>{sr^=sr<<13;sr^=sr>>>17;sr^=sr<<5;return((sr>>>0)/4294967296);};
+  const g=()=>(rnd()+rnd()+rnd()+rnd()-2)/2;
+  STARS=[];
+  const n=Math.round(cols*rows/10);
+  for(let k=0;k<n;k++){
+    let x=rnd(),y=rnd();
+    if(rnd()<0.45){const tt=rnd();x=lerp(0.06,0.94,tt)+g()*0.06;y=lerp(0.04,0.96,tt)+g()*0.10;}
+    const z=[0.3,0.6,1.0][(rnd()*3)|0];
+    const m=Math.pow(rnd(),1.6)*1.0+0.14;
+    STARS.push({x,y,z,m,tw:1.2+3.8*rnd(),ph:rnd()*7,cr:rnd()<0.08?RN.warm:RN.space,id:k&255});
+  }
+  GALS=[
+    {x:0.16,y:0.22,s:0.17,r0:0.5,pts:makeGalaxyPts(rnd)},
+    {x:0.86,y:0.79,s:0.10,r0:2.2,pts:makeGalaxyPts(rnd)}
+  ];
+  NEBS=[
+    {x:0.30,y:0.68,r:0.30,st:0.62,s:0.006,o:11.3,rp:RN.nebA,z:0.25},
+    {x:0.72,y:0.28,r:0.24,st:1.00,s:0.008,o:41.7,rp:RN.nebB,z:0.40},
+    {x:0.55,y:0.55,r:0.42,st:0.55,s:0.0045,o:77.7,rp:RN.nebC,z:0.18}
+  ];
+}
+function stampSp(i,j,l,rt,rp,chr){
+  if(i<0||j<0||i>=cols||j>=rows)return;
+  const k=j*cols+i;
+  if(chr>=0){
+    if(l>rampT[k]*0.75||lum[k]<0.03){
+      ovr[k]=chr;ramp[k]=rp;rampT[k]=Math.max(rampT[k],rt);lum[k]=Math.max(lum[k],0.55);
+    }
+  }else if(l>lum[k]){
+    lum[k]=l;ramp[k]=rp;rampT[k]=Math.max(rt,rampT[k]*0.4);ovr[k]=-1;
+  }
+}
+
+let SS=null,ssNext=16.5;
+function renderSpace(t,dt,S){
+  const alpha=S.starA,aRim=S.rimA,aMain=S.mainA;
+  const camX=Math.sin(t*0.045)*30+t*1.35;
+  const camY=Math.sin(t*0.037+1.7)*20;
+  const arrive=1-eO(clamp((t-12.0)/0.9,0,1));
+
+  /* nebulae */
+  for(let nb=0;nb<NEBS.length;nb++){
+    const N3=NEBS[nb];
+    const cx=N3.x*vw+camX*N3.z,cy=N3.y*vh+camY*N3.z,R=N3.r*vw;
+    const i0=Math.max(0,((cx-R*1.15-ox)/cellW)|0),i1=Math.min(cols-1,Math.ceil((cx+R*1.15-ox)/cellW));
+    const j0=Math.max(0,((cy-R*1.15-oy)/cellH)|0),j1=Math.min(rows-1,Math.ceil((cy+R*1.15-oy)/cellH));
+    for(let j=j0;j<=j1;j++){
+      const py=oy+(j+0.5)*cellH;
+      for(let i=i0;i<=i1;i++){
+        const px=ox+(i+0.5)*cellW;
+        const dx=(px-cx)/R,dy=(py-cy)/(R*N3.st);
+        const d2=dx*dx+dy*dy;
+        if(d2>1.5)continue;
+        const fall=Math.exp(-d2*2.1);
+        const n=fbm2(px*N3.s+N3.o,py*N3.s-t*0.004+N3.o);
+        const m=fall*sstep(0.42,0.72,n)*alpha;
+        if(m>0.035){
+          const k=j*cols+i;
+          if(m*0.8>lum[k]*0.8){lum[k]=m*0.8;ramp[k]=N3.rp;rampT[k]=Math.min(1,m*1.1);ovr[k]=-1;}
+          else if(lum[k]<0.05){rampT[k]=Math.max(rampT[k],m);}
+        }
+      }
+    }
+  }
+  /* stars */
+  for(let s=0;s<STARS.length;s++){
+    const st=STARS[s];
+    let sx=st.x*vw+camX*st.z,sy=st.y*vh+camY*st.z;
+    sx=((sx%(vw+60))+(vw+60))%(vw+60)-30;
+    sy=((sy%(vh+40))+(vh+40))%(vh+40)-20;
+    if(arrive>0.002){
+      const dx=sx-vw*0.5,dy=sy-vh*0.5,dd=Math.hypot(dx,dy)+1;
+      sx+=dx/dd*arrive*140;sy+=dy/dd*arrive*90;
+    }
+    let b=st.m*(0.70+0.30*Math.sin(t*st.tw+st.ph));
+    if(h2(st.id,(t*1.7)|0)>0.993)b=1.15;
+    b*=alpha;if(b<0.05)continue;
+    const i=(sx-ox)/cellW|0,j=(sy-oy)/cellH|0;
+    const ch=b<0.30?CI['.']:(b<0.50?CI['+']:(b<0.72?CI['*']:(b<0.92?CI['o']:CI['@'])));
+    stampSp(i,j,b,b,st.cr,ch);
+  }
+  /* galaxies */
+  for(let gI=0;gI<GALS.length;gI++){
+    const G2=GALS[gI];
+    const gcx=G2.x*vw+camX*0.15,gcy=G2.y*vh+camY*0.15,gs=G2.s*vw;
+    const rot=t*0.014+G2.r0,ca=Math.cos(rot),sa=Math.sin(rot);
+    for(let p=0;p<G2.pts.length;p++){
+      const pt=G2.pts[p];
+      const x=gcx+(pt.x*ca-pt.y*sa)*gs,y=gcy+(pt.x*sa+pt.y*ca)*gs;
+      const i=(x-ox)/cellW|0,j=(y-oy)/cellH|0;
+      stampSp(i,j,pt.b*alpha*0.55,pt.b*alpha*0.8,RN.space,CI['.']);
+    }
+    const ci=(gcx-ox)/cellW|0,cj=(gcy-oy)/cellH|0;
+    stampSp(ci,cj,0.85*alpha,0.9*alpha,RN.white,CI['@']);
+    stampSp(ci+1,cj,0.4*alpha,0.5*alpha,RN.space,CI['o']);
+    stampSp(ci-1,cj,0.3*alpha,0.4*alpha,RN.space,CI['o']);
+    stampSp(ci,cj+1,0.3*alpha,0.4*alpha,RN.space,CI['o']);
+    stampSp(ci,cj-1,0.4*alpha,0.5*alpha,RN.space,CI['o']);
+  }
+  /* earth */
+  if(aRim>0.003){
+    const R=Math.min(vw*0.29,vh*0.42)*(1+0.08*sstep(16,44,t));
+    renderEarth(t,vw*0.545+camX*0.05,vh*0.52+camY*0.05,R,aRim,aMain);
+  }
+  /* shooting star */
+  if(t>14){
+    if(!SS&&t>ssNext){
+      const r1=h2((t*7)|0,1),r2=h2((t*7)|0,2),r3=h2((t*7)|0,3);
+      SS={x:vw*(0.15+0.7*r1),y:vh*(0.08+0.3*r2),vx:(r3<0.5?-1:1)*vw*0.55,vy:vh*0.20,age:0};
+    }
+    if(SS){
+      SS.age+=dt;
+      if(SS.age>0.8){SS=null;ssNext=t+6+9*h2((t*3)|0,9);}
+      else{
+        const hx=SS.x+SS.vx*SS.age,hy=SS.y+SS.vy*SS.age;
+        const fd=Math.sin(Math.PI*SS.age/0.8);
+        for(let q=0;q<10;q++){
+          const qx=hx-SS.vx*q*0.055,qy=hy-SS.vy*q*0.055;
+          const i=(qx-ox)/cellW|0,j=(qy-oy)/cellH|0;
+          const b=(1-q/10)*0.9*fd*alpha;
+          stampSp(i,j,b,b,RN.white,q===0?CI['o']:dirChar(SS.vx,SS.vy));
+        }
+      }
+    }
+  }
+}
+
+/* ---------- the earth ---------- */
+function renderEarth(t,cx,cy,R,aRim,aMain){
+  const rot=t*(TAU/22);
+  const rotC=rot*1.06;                       /* clouds drift a touch faster */
+  const tilt=0.38;
+  const sunx=-0.62,suny=0.30,sunz=0.72;
+  const ct=Math.cos(tilt),st=Math.sin(tilt);
+  const caR=Math.cos(rot),saR=Math.sin(rot);
+  const caC=Math.cos(rotC),saC=Math.sin(rotC);
+  const i0=Math.max(0,((cx-R*1.28-ox)/cellW)|0),i1=Math.min(cols-1,Math.ceil((cx+R*1.28-ox)/cellW));
+  const j0=Math.max(0,((cy-R*1.28-oy)/cellH)|0),j1=Math.min(rows-1,Math.ceil((cy+R*1.28-oy)/cellH));
+  const landTh=0.615;
+  const t50=(t*50)|0;
+  for(let j=j0;j<=j1;j++){
+    const py=oy+(j+0.5)*cellH,dy=py-cy;
+    for(let i=i0;i<=i1;i++){
+      const px=ox+(i+0.5)*cellW,dx=px-cx;
+      const r=Math.hypot(dx,dy);
+      if(r>R*1.28)continue;
+      const k=j*cols+i;
+      if(r<=R){
+        if(aMain<0.01)continue;
+        const nx=dx/R,ny=dy/R,nz=Math.sqrt(Math.max(0,1-nx*nx-ny*ny));
+        const lam=nx*sunx+ny*suny+nz*sunz;
+        const day=sstep(-0.06,0.28,lam);
+        /* tilted & spun texture coords */
+        const tx0=nx*ct-ny*st,ty0=nx*st+ny*ct,tz0=nz;
+        const tx=tx0*caR+tz0*saR,ty=ty0,tz=-tx0*saR+tz0*caR;
+        const cont=fbm3(tx*1.5+5.2,ty*1.5+1.7,tz*1.5+9.1,4)+0.35*fbm3(tx*3.6+11.4,ty*3.6+7.7,tz*3.6+3.3,3);
+        const land=cont>landTh;
+        const ice=Math.abs(ty)>0.80+0.07*vn2(tx*3+40,tz*3+2);
+        const tcx=tx0*caC+tz0*saC,tcz=-tx0*saC+tz0*caC;
+        const cl=fbm3(tcx*2.2+t*0.006+31,ty*2.2+13,tcz*2.2+t*0.004+57,4);
+        const cloudA=sstep(0.55,0.72,cl)*0.92;
+        let l,rp,rt,city=false;
+        if(ice){rp=RN.ice;l=0.06+0.62*day;rt=0.30+0.62*day;}
+        else if(land){
+          const e=clamp((cont-landTh)/0.24,0,1);
+          rp=RN.land;rt=0.18+0.62*e;l=0.05+0.62*day;
+        }else{
+          const dpt=clamp((landTh-cont)/0.30,0,1);
+          rp=RN.ocean;rt=lerp(0.85,0.15,dpt);l=0.07+0.63*day;
+          const spec=Math.pow(clamp(lam,0,1),16);          /* sun glint on ocean */
+          l+=spec*0.45;if(spec>0.3){rp=RN.white;rt=Math.max(rt,spec);}
+        }
+        if(cloudA>0.03){
+          l=lerp(l,0.10+0.62*day,cloudA);
+          if(cloudA>0.42){rp=RN.cloud;rt=0.28+0.62*day;}
+        }
+        const q=r/R;
+        const haze=Math.pow(q,7)*(0.4+0.6*day);            /* limb haze */
+        if(haze>0.10){rp=RN.atmo;rt=Math.max(rt*0.5,0.25+0.6*haze);}
+        l+=haze*0.25;
+        /* night side city lights (anchored to the terrain) */
+        if(!ice&&land&&day<0.10&&cloudA<0.5&&Math.abs(ty)<0.62){
+          if(h3i((tx*23)|0,(ty*23)|0,(tz*23)|0)/255>0.975){
+            const tw2=0.65+0.35*Math.sin(t*2.4+i*3.1+j*1.7);
+            city=true;rp=RN.warm;rt=0.35+0.5*tw2;l=Math.max(l,0.5);
+          }
+        }
+        l=l*aMain+(h2(i*5+t50,j*7)-0.5)*0.05;
+        lum[k]=clamp(l,0,1);
+        ramp[k]=rp;
+        rampT[k]=clamp(rt*(0.25+0.75*aMain),0,1);
+        ovr[k]=city?CI['.']:-1;
+      }else{
+        /* atmospheric rim glow */
+        if(aRim<0.01)continue;
+        const q=(r-R)/(0.16*R);
+        const g=Math.exp(-q*2.2);
+        if(g<0.03)continue;
+        const dside=clamp(0.30+((dx/r)*sunx+(dy/r)*suny)*0.85,0.05,1);
+        const l=g*0.55*dside*aRim;
+        if(l>0.02){lum[k]=l;rampT[k]=g*(0.30+0.55*dside)*aRim;ramp[k]=RN.atmo;ovr[k]=-1;}
+      }
+    }
+  }
+}
+
+/* =====================================================================
+   TIMELINE
+   ===================================================================== */
+const OPEN_KF=[[0,0.02],[1.30,0.02],[2.15,0.96,eO],[2.50,1],[6.62,1],[6.82,0.06],[7.08,0.98,eO],[7.38,1],[8.85,1],[99,1]];
+const GAZE_KF=[[0,0,0],[3.30,0,0],[4.05,-0.66,0.05,eOB],[5.05,-0.54,0.02],[5.80,0.70,-0.03,eOB],[6.40,0.56,-0.02],[6.75,0.16,-0.55,eIO],[7.20,0.10,-0.38],[7.80,0,0],[99,0,0]];
+const PUPIL_KF=[[0,0.40],[1.30,0.40],[2.20,0.46],[3.00,0.31],[3.45,0.385],[5.30,0.335],[5.95,0.40],[6.90,0.365],[8.80,0.36],[9.70,0.47],[10.70,0.60],[11.50,0.68],[12.20,0.72],[99,0.72]];
+
+function state(t){
+  const p=clamp((t-8.8)/3.2,0,1);
+  const S={t:t,p:p};
+  let open=kf(t,OPEN_KF);
+  open*=1-sstep(0.35,0.92,p);                              /* lids close as we dive */
+  open*=1-0.10*Math.exp(-Math.pow((t-8.85)/0.30,2));       /* anticipation squint */
+  const gz=kf2(t,GAZE_KF);
+  open*=1+0.016*Math.sin(t*2.3)+0.010*Math.sin(t*5.1+2);   /* micro tremor */
+  open*=1-0.10*gz[1];                                      /* lid follows gaze */
+  S.open=clamp(open,0,1.05);
+  S.gx=gz[0];S.gy=gz[1];
+  if(t>2.6&&t<8.85){                                       /* microsaccades */
+    const kk=Math.floor(t/1.15),f=sstep(0,0.09,t-kk*1.15);
+    const cx=(h2(kk,71)-0.5)*0.12,cy2=(h2(kk,87)-0.5)*0.07;
+    const px2=(h2(kk-1,71)-0.5)*0.12,py2=(h2(kk-1,87)-0.5)*0.07;
+    S.gx+=lerp(px2,cx,f);S.gy+=lerp(py2,cy2,f);
+  }
+  if(p>0){const zf=eIO(clamp(p/0.25,0,1));S.gx*=1-zf;S.gy*=1-zf;}   /* lock gaze for the dive */
+  S.gx=clamp(S.gx,-0.85,0.85);S.gy=clamp(S.gy,-0.7,0.7);
+  S.pupil=kf(t,PUPIL_KF);
+  S.zoom=Math.exp(Math.log(42)*Math.pow(p,1.6));
+  S.warp=sstep(0.42,0.80,p)*(1-sstep(0.85,1.0,p));
+  S.eyeFade=sstep(0.05,1.0,t)*(1-sstep(0.60,0.97,p));
+  S.starA=sstep(0.55,0.95,p);
+  S.rimA=sstep(13.4,14.8,t);
+  S.mainA=sstep(14.3,16.6,t);
+  return S;
+}
+
+function captions(t){
+  const a1=sstep(0.55,1.3,t)*(1-sstep(3.7,4.5,t));
+  if(a1>0.01){
+    gridText('T H E   E Y E',-1,3,15,0.62*a1,RN.space,sstep(0.55,2.0,t));
+    const a1b=sstep(1.3,2.0,t)*(1-sstep(3.7,4.5,t));
+    if(a1b>0.01)gridText('an ascii film',-1,21,8,0.45*a1b,RN.space,1);
+  }
+  const a2=sstep(17.6,18.6,t)*(1-sstep(21.8,23.0,t));
+  if(a2>0.01)gridText('inside the iris: home',-1,rows-6,8,0.5*a2,RN.space,sstep(17.6,19.8,t));
+}
+
+/* =====================================================================
+   MAIN LOOP & INPUT
+   ===================================================================== */
+let masterT=0,playing=true,lastNow=performance.now(),emaMs=16,frm=0,rsT=0;
+
+function renderFrame(t,dt){
+  const S=state(t);
+  lum.fill(0);rampT.fill(0);ramp.fill(0);ovr.fill(-1);
+  if(S.eyeFade>0.004)renderEye(t,S,S.eyeFade);
+  if(S.starA>0.004)renderSpace(t,dt,S);
+  captions(t);
+  blit(S.starA);
+}
+function tick(now){
+  requestAnimationFrame(tick);
+  let dt=(now-lastNow)/1000;lastNow=now;
+  if(dt<=0)return;
+  if(dt>0.1)dt=0.1;
+  emaMs=emaMs*0.93+dt*1000*0.07;
+  if(playing){masterT+=dt;renderFrame(masterT,dt);}
+  if(((++frm)&127)===0&&emaMs>28&&qLevel<2){qLevel++;emaMs=16;sizeGrid();initSpace();}
+}
+
+addEventListener('resize',()=>{clearTimeout(rsT);rsT=setTimeout(()=>{sizeGrid();initSpace();},160);});
+addEventListener('click',()=>{
+  if(masterT>0.4){masterT=0;SS=null;ssNext=16.5;playing=true;renderFrame(0,0.016);}
+});
+addEventListener('keydown',e=>{
+  if(e.code==='Space'){e.preventDefault();playing=!playing;lastNow=performance.now();}
+  else if(e.key==='f'||e.key==='F'){
+    if(document.fullscreenElement)document.exitFullscreen();
+    else document.documentElement.requestFullscreen().catch(()=>{});
+  }
+});
+/* debug / test hook */
+window.__seek=(tt)=>{masterT=tt;SS=null;playing=false;renderFrame(tt,1/60);};
+window.__state=(tt)=>state(tt);
+window.__play=(v)=>{playing=v;lastNow=performance.now();};
+
+function showErr(e){const d=document.getElementById('err');d.style.display='block';d.textContent='error: '+(e&&e.message?e.message:e);}
+window.addEventListener('error',e=>showErr(e.error||e.message||e));
+
+try{
+  sizeGrid();
+  initSpace();
+  requestAnimationFrame(tick);
+}catch(e){showErr(e);}
+</script>
+</body>
+</html>
