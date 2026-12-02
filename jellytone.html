@@ -1,0 +1,979 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Jellytone — play the jelly</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300..600&family=Syne:wght@600..800&display=swap">
+<style>
+:root{
+  --bg:#12122e;--ink:#edebff;--mut:#9a98c6;--a:#38e1ff;--b:#ff4fd8;
+  --line:rgba(255,255,255,.11);--glass:rgba(15,15,38,.6);--g:clamp(14px,2.2vw,30px);
+  --ui-panel:rgba(15,18,23,.94);--ui-raised:#1b2027;--ui-line:rgba(235,240,244,.11);
+  --ui-line-strong:rgba(235,240,244,.2);--ui-text:#f1f3f5;--ui-muted:#a1aab3;
+  --ui-accent:#dce4ea;--ui-accent-ink:#171b20;--ui-focus:#b8c8d3;
+  --disp:"Syne","Unbounded",system-ui,sans-serif;--sans:"Space Grotesk",system-ui,-apple-system,sans-serif;
+  --ease:cubic-bezier(.2,.7,.2,1);
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);overflow:hidden}
+body{font:400 13px/1.45 var(--sans);-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent}
+button,input,select{font:inherit;color:inherit}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;opacity:0;transition:opacity 1.2s var(--ease)}
+body.ready canvas{opacity:1}
+canvas[data-c=grab]{cursor:grab}canvas[data-c=grabbing]{cursor:grabbing}canvas[data-c=orbit]{cursor:move}
+canvas[data-c=pointer]{cursor:pointer}canvas[data-c=cross]{cursor:crosshair}
+
+/* logo + legend */
+.logo{position:fixed;left:var(--g);top:var(--g);pointer-events:none}
+.logo h1{margin:0;font:700 clamp(24px,3vw,36px)/1 var(--sans);letter-spacing:.12em;color:var(--ui-text)}
+.logo p{margin:8px 0 0;color:var(--ui-muted);font-size:10px;letter-spacing:.16em;text-transform:uppercase}
+.legend{margin-top:16px;display:grid;gap:7px;font-size:11px;color:var(--ui-muted)}
+.legend b{color:var(--ui-text);font-weight:600;margin-right:6px}
+.legend i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:7px;background:var(--a)}
+.legend div:nth-child(2) i{background:var(--b)}
+.legend div:nth-child(3) i{background:#ffe14d}
+
+/* stats */
+.stats{position:fixed;right:var(--g);top:var(--g);display:flex;gap:8px;align-items:center}
+.pill{display:flex;flex-direction:column;gap:4px;padding:9px 13px;border-radius:12px;border:1px solid var(--ui-line);background:var(--ui-panel);min-width:74px}
+.pill span{font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:var(--ui-muted)}
+.pill b{font:600 19px/1 var(--sans);font-variant-numeric:tabular-nums;color:var(--ui-text)}
+.groove{height:3px;border-radius:3px;background:rgba(255,255,255,.13);overflow:hidden;margin-top:6px}
+.groove i{display:block;height:100%;width:0;background:var(--ui-accent);transition:width .25s}
+
+/* cards */
+.card{position:fixed;width:262px;border:1px solid var(--ui-line);border-radius:16px;background:var(--ui-panel);padding:17px 18px;max-height:calc(100vh - 220px);overflow:auto;scrollbar-width:thin;scrollbar-color:#555d66 transparent;box-shadow:0 18px 48px -28px rgba(0,0,0,.8)}
+#cSound{left:var(--g);top:168px}
+#cJelly{right:var(--g);top:calc(var(--g) + 74px)}
+.card h2{margin:0 0 13px;font:600 14px/1.2 var(--sans);letter-spacing:.01em;display:flex;justify-content:space-between;align-items:center;color:var(--ui-text)}
+.card h2 span{font:500 9px var(--sans);color:var(--ui-muted);letter-spacing:.13em;text-transform:uppercase}
+.sec{padding:13px 0;border-top:1px solid var(--ui-line)}
+.sec:first-of-type{border-top:0;padding-top:0}
+.lab{display:flex;justify-content:space-between;font-size:10px;color:var(--ui-muted);letter-spacing:.1em;text-transform:uppercase;margin-bottom:9px}
+.lab output{color:var(--ui-text);letter-spacing:0;text-transform:none;font-variant-numeric:tabular-nums}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--ui-line);background:transparent;color:var(--ui-muted);border-radius:8px;padding:6px 10px;font-size:11px;cursor:pointer;transition:all .2s var(--ease)}
+.chip:hover{color:var(--ui-text);border-color:var(--ui-line-strong);background:rgba(255,255,255,.04)}
+.chip[aria-pressed=true]{background:var(--ui-accent);color:var(--ui-accent-ink);border-color:var(--ui-accent);font-weight:600}
+select{appearance:none;-webkit-appearance:none;width:100%;border:1px solid var(--ui-line);background:var(--ui-raised);border-radius:8px;padding:8px 11px;font-size:12px;cursor:pointer}
+select option{background:#1b2027;color:#f1f3f5}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:20px;background:transparent;margin:0;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:3px;border-radius:3px;background:linear-gradient(90deg,#c8d2da,#c8d2da) 0/var(--f,50%) 100% no-repeat,rgba(255,255,255,.13)}
+input[type=range]::-moz-range-track{height:3px;border-radius:3px;background:rgba(255,255,255,.13)}
+input[type=range]::-moz-range-progress{height:3px;border-radius:3px;background:#c8d2da}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;margin-top:-5.5px;border-radius:50%;background:#edf1f4;border:2px solid #252b32;box-shadow:0 0 0 1px rgba(235,240,244,.45)}
+input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:50%;background:#edf1f4;border:2px solid #252b32;box-shadow:0 0 0 1px rgba(235,240,244,.45)}
+.sl+.sl{margin-top:10px}
+.sw{display:flex;gap:8px}
+.sw button{flex:1;border:1px solid var(--ui-line);background:rgba(255,255,255,.02);border-radius:10px;padding:8px 4px 7px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:6px;color:var(--ui-muted);font-size:10.5px;transition:all .2s var(--ease)}
+.sw button:hover{border-color:var(--ui-line-strong);color:var(--ui-text)}
+.sw button[aria-pressed=true]{border-color:var(--ui-focus);color:var(--ui-text);background:rgba(255,255,255,.055);box-shadow:inset 0 0 0 1px rgba(255,255,255,.045)}
+.sw .dots{display:flex}.sw .dots i{width:11px;height:11px;border-radius:50%;margin-left:-3px;box-shadow:0 0 0 2px #14143a}.sw .dots i:first-child{margin-left:0}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.btn{border:1px solid var(--ui-line);background:rgba(255,255,255,.035);border-radius:8px;padding:9px 6px;cursor:pointer;font-size:11.5px;color:var(--ui-text);transition:all .2s var(--ease)}
+.btn:hover{background:rgba(255,255,255,.08);border-color:var(--ui-line-strong)}
+.btn.hot{background:var(--ui-accent);color:var(--ui-accent-ink);border-color:var(--ui-accent);font-weight:600}
+.btn.hot:hover{background:#fff;border-color:#fff}
+.checks{display:flex;flex-wrap:wrap;gap:9px 14px;margin-top:12px}
+.chk{display:inline-flex;align-items:center;gap:7px;cursor:pointer;font-size:11px;color:var(--ui-muted)}
+.chk:has(input:checked){color:var(--ui-text)}
+.chk input{position:absolute;opacity:0;width:1px;height:1px}
+.chk .bx{width:25px;height:14px;border-radius:999px;border:1px solid rgba(235,240,244,.24);background:rgba(255,255,255,.035);position:relative;transition:all .2s var(--ease)}
+.chk .bx::after{content:"";position:absolute;top:2px;left:2px;width:8px;height:8px;border-radius:50%;background:#8c969f;transition:all .2s var(--ease)}
+.chk input:checked+.bx{background:#cbd5dc;border-color:#cbd5dc}
+.chk input:checked+.bx::after{transform:translateX(11px);background:#222830}
+.chk input:focus-visible+.bx,.chip:focus-visible,.btn:focus-visible,.tb:focus-visible,select:focus-visible{outline:2px solid var(--ui-focus);outline-offset:2px}
+
+/* dock */
+.dock{position:fixed;left:50%;bottom:var(--g);transform:translateX(-50%);display:flex;align-items:center;gap:3px;padding:5px;max-width:calc(100vw - 16px);overflow-x:auto;border-radius:15px;border:1px solid var(--ui-line);background:var(--ui-panel);box-shadow:0 14px 36px -24px rgba(0,0,0,.9)}
+.tb{width:60px;padding:8px 0 7px;border:1px solid transparent;background:transparent;border-radius:10px;display:flex;flex-direction:column;align-items:center;gap:5px;color:var(--ui-muted);cursor:pointer;font-size:10px;letter-spacing:.025em;transition:all .2s var(--ease)}
+.tb svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.tb:hover{color:var(--ui-text);background:rgba(255,255,255,.05)}
+.tb[aria-pressed=true]{color:var(--ui-text);background:var(--ui-raised);border-color:var(--ui-line)}
+.sep{width:1px;height:30px;background:var(--ui-line);margin:0 5px}
+.tb.play[aria-pressed=true]{background:var(--ui-accent);color:var(--ui-accent-ink);border-color:var(--ui-accent)}
+.tb.mob{display:none}
+.hint{position:fixed;left:50%;bottom:calc(var(--g) + 84px);transform:translateX(-50%);text-align:center;color:var(--ui-text);font:500 12px/1.4 var(--sans);padding:8px 13px;border-radius:9px;background:var(--ui-panel);border:1px solid var(--ui-line);pointer-events:none;white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis}
+.wake{position:fixed;left:50%;top:46%;transform:translate(-50%,-50%);padding:11px 17px;border-radius:10px;background:var(--ui-accent);color:var(--ui-accent-ink);font:600 13px var(--sans);letter-spacing:.015em;pointer-events:none;transition:opacity .6s,transform .6s var(--ease)}
+.wake.gone{opacity:0;transform:translate(-50%,-70%)}
+@keyframes pulse{50%{box-shadow:0 0 0 14px rgba(56,225,255,.0),0 0 40px 6px rgba(255,79,216,.35)}}
+.nl{position:fixed;pointer-events:none;font:700 14px var(--disp);color:#fff;text-shadow:0 0 14px var(--a),0 0 4px rgba(0,0,0,.6);animation:rise .95s ease-out forwards;z-index:5}
+@keyframes rise{from{opacity:1;transform:translate(-50%,-50%) scale(1.1)}to{opacity:0;transform:translate(-50%,-190%) scale(.9)}}
+.toast{position:fixed;left:50%;top:92px;transform:translate(-50%,-8px);padding:9px 15px;border-radius:9px;border:1px solid var(--ui-line);background:var(--ui-panel);color:var(--ui-text);opacity:0;pointer-events:none;transition:all .3s var(--ease);white-space:nowrap;font-weight:500}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+.fb{position:fixed;inset:0;display:none;place-items:center;padding:30px}.fb.on{display:grid}
+.fb div{max-width:420px;text-align:center;border:1px solid var(--ui-line);border-radius:16px;padding:30px;background:var(--ui-panel)}
+.fb h2{font:600 24px var(--sans);margin:0 0 10px}.fb p{margin:0;color:var(--ui-muted)}
+
+@media (max-width:1100px){.legend{display:none}#cSound{top:110px}}
+@media (max-width:900px){
+  .card{display:none;left:12px!important;right:12px!important;top:auto!important;bottom:calc(var(--g) + 80px);width:auto;max-height:46vh;z-index:6}
+  .card.open{display:block}
+  .tb.mob{display:flex}
+  .tb{width:52px}
+  .stats .pill:nth-child(1){display:none}
+  .pill{min-width:0;padding:6px 10px}.pill b{font-size:16px}
+  .hint{bottom:calc(var(--g) + 76px);font-size:12px;white-space:normal;width:max-content}
+  .logo h1{font-size:26px}
+}
+@media (max-width:520px){.dock{gap:0;padding:4px}.tb{width:44px;font-size:10px}.tb span{display:none}.stats .pill:nth-child(2){display:none}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="gl" role="img" aria-label="A glowing tray of translucent jellies. A sweeping playhead plays each jelly as a musical note; drag jellies to compose."></canvas>
+<div class="fb" id="fb"><div><h2>This needs WebGL 2</h2><p>Your browser or GPU could not start the renderer. Try a current Chrome, Edge, Safari or Firefox with hardware acceleration on.</p></div></div>
+<div id="labels" aria-hidden="true"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="wake" id="wake">Tap anywhere — the jellies sing</div>
+
+<div class="logo">
+  <h1>JELLYTONE</h1>
+  <p>play the jelly ✦</p>
+  <div class="legend">
+    <div><i></i><b>Angle</b>decides when it plays</div>
+    <div><i></i><b>Ring</b>decides which note</div>
+    <div><i></i><b>Size</b>decides the octave</div>
+  </div>
+</div>
+
+<div class="stats">
+  <div class="pill"><span>Jellies</span><b id="sN">0</b></div>
+  <div class="pill" style="min-width:96px"><span>Groove</span><div class="groove"><i id="sG"></i></div></div>
+</div>
+
+<aside class="card" id="cSound" aria-label="Sound">
+  <h2>Sound <span>the band</span></h2>
+  <div class="sec"><div class="lab">Scale</div><div class="chips" id="scales"></div></div>
+  <div class="sec"><div class="lab">Key</div><select id="key" aria-label="Key"></select></div>
+  <div class="sec"><div class="lab">Voice</div><div class="chips" id="voices"></div></div>
+  <div class="sec">
+    <div class="sl"><div class="lab">Tempo <output id="bpmO">100 bpm</output></div><input type="range" id="bpm" min="50" max="170" value="100"></div>
+    <div class="sl"><div class="lab">Volume <output id="volO">80%</output></div><input type="range" id="vol" min="0" max="100" value="80"></div>
+    <div class="checks"><label class="chk"><input type="checkbox" id="beat" checked><span class="bx"></span>Drums</label><label class="chk"><input type="checkbox" id="snd" checked><span class="bx"></span>Sound</label></div>
+  </div>
+</aside>
+
+<aside class="card" id="cJelly" aria-label="Jelly">
+  <h2>Jelly <span>the stuff</span></h2>
+  <div class="sec"><div class="lab">Mood</div><div class="sw" id="moods"></div></div>
+  <div class="sec">
+    <div class="sl"><div class="lab">Gooeyness <output id="gooO">0.40</output></div><input type="range" id="goo" min="0" max="100" value="40"></div>
+    <div class="sl"><div class="lab">Bounciness <output id="bncO">0.60</output></div><input type="range" id="bnc" min="0" max="100" value="60"></div>
+  </div>
+  <div class="sec">
+    <div class="btns">
+      <button class="btn hot" id="add" type="button">+ Add jelly</button>
+      <button class="btn" id="compose" type="button">✦ Compose</button>
+      <button class="btn" id="shake" type="button">Shake</button>
+      <button class="btn" id="clear" type="button">Clear</button>
+    </div>
+    <div class="checks">
+      <label class="chk"><input type="checkbox" id="fuse" checked><span class="bx"></span>Auto-fuse</label>
+      <label class="chk"><input type="checkbox" id="cling"><span class="bx"></span>Cling</label>
+      <label class="chk"><input type="checkbox" id="moon"><span class="bx"></span>Low gravity</label>
+    </div>
+  </div>
+</aside>
+
+<div class="hint" id="hint"></div>
+
+<nav class="dock" aria-label="Tools">
+  <button class="tb mob" id="mSound" type="button" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></svg><span>Sound</span></button>
+  <button class="tb" data-tool="grab" type="button" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/></svg><span>Grab</span></button>
+  <button class="tb" data-tool="poke" type="button" aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="12" r="5.6"/><circle cx="12" cy="12" r="9.5" opacity=".55"/></svg><span>Poke</span></button>
+  <button class="tb" data-tool="drop" type="button" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 3c3.2 4.1 6 7 6 11a6 6 0 0 1-12 0c0-4 2.8-6.9 6-11z"/></svg><span>Drop</span></button>
+  <button class="tb" data-tool="split" type="button" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 3v18" stroke-dasharray="2 3"/><path d="M7 8l-4 4 4 4M17 8l4 4-4 4"/></svg><span>Split</span></button>
+  <button class="tb" data-tool="remove" type="button" aria-pressed="false" aria-label="Remove"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 14h10l1-14M9 7V4h6v3"/></svg><span>Remove</span></button>
+  <button class="tb" data-tool="vortex" type="button" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 12c0-1.6 2.4-1.6 2.4 0s-3.6 3.4-5.4.9-.6-7 4-7 8 4.6 6 9.4"/></svg><span>Vortex</span></button>
+  <i class="sep"></i>
+  <button class="tb play" id="play" type="button" aria-pressed="true"><svg viewBox="0 0 24 24" id="playIco"><path d="M8 5v14M16 5v14"/></svg><span id="playTx">Playing</span></button>
+  <button class="tb" id="snap" type="button" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.4"/></svg><span>Snap</span></button>
+  <button class="tb mob" id="mJelly" type="button" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M5 19c-1-8 2-14 7-14s8 6 7 14z"/></svg><span>Jelly</span></button>
+</nav>
+
+<script>
+(() => {
+'use strict';
+const $ = s => document.querySelector(s);
+const canvas = $('#gl');
+const gl = canvas.getContext('webgl2', { antialias: false, powerPreference: 'high-performance', alpha: false });
+if (!gl) { $('#fb').classList.add('on'); return; }
+const TAU = Math.PI * 2;
+
+/* ───────── colour & moods ───────── */
+const s2l = c => c <= .04045 ? c / 12.92 : Math.pow((c + .055) / 1.055, 2.4);
+const hexLin = h => [1, 3, 5].map(i => s2l(parseInt(h.slice(i, i + 2), 16) / 255));
+const MOODS = {
+  neon:   { name: 'Neon',   jelly: ['#ff2e93', '#ff7a1a', '#ffe14d', '#2dff9a', '#2db8ff', '#9b5bff'], bg: '#12122e', a: '#38e1ff', b: '#ff4fd8' },
+  sunset: { name: 'Sunset', jelly: ['#ff4d5e', '#ff8c42', '#ffd166', '#ef476f', '#c77dff', '#ff9ec4'], bg: '#24112c', a: '#ffb347', b: '#ff5e8a' },
+  glacier:{ name: 'Glacier',jelly: ['#4cc9f0', '#4895ef', '#80ffdb', '#b8f2e6', '#7bdff2', '#a0c4ff'], bg: '#0b1d30', a: '#7bf1ff', b: '#9aa8ff' },
+};
+let moodKey = 'neon';
+const cur = { bg: hexLin(MOODS.neon.bg), a: hexLin(MOODS.neon.a), b: hexLin(MOODS.neon.b) };
+
+/* ───────── shaders ───────── */
+const VS = `#version 300 es
+void main(){ vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2)); gl_Position=vec4(p*2.-1.,0.,1.); }`;
+
+const FS = `#version 300 es
+precision highp float;
+uniform vec2 uRes;
+uniform float uT,uTan,uShift,uShiftY,uK,uHead,uHeadOn;
+uniform vec3 uEye,uF,uR,uU,uBg,uAccA,uAccB;
+uniform int uN;
+uniform vec4 uB[12];
+uniform vec4 uS[12];
+uniform vec3 uC[12];
+uniform vec4 uRip[8];
+uniform vec3 uRipC[8];
+uniform float uRing[7];
+out vec4 fragColor;
+const vec3 L=vec3(-0.4527,0.8148,-0.3621);
+const float TRAY=3.5;
+const float TAU=6.2831853;
+
+float smin(float a,float b,float k){ float h=max(k-abs(a-b),0.)/k; return min(a,b)-h*h*k*.25; }
+float hash(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
+
+float blob(vec3 p,int i){
+  vec3 s=uS[i].xyz; vec3 q=(p-uB[i].xyz)/s;
+  float l=length(q);
+  float d=(l-1.)*min(s.x,min(s.y,s.z));
+  float w=uS[i].w;
+  if(w>0.001){
+    vec3 n=q/max(l,1e-4);
+    d+=w*sin(n.x*4.+uT*12.+float(i))*sin(n.y*5.-uT*10.)*sin(n.z*4.+uT*11.);
+  }
+  return d;
+}
+float map(vec3 p){
+  float d=1e5;
+  for(int i=0;i<12;i++){
+    if(i>=uN) break;
+    float b=blob(p,i);
+    d=(i==0)?b:smin(d,b,uK);
+  }
+  return d;
+}
+vec3 nrm(vec3 p){
+  vec2 e=vec2(1.,-1.)*.0015;
+  return normalize(e.xyy*map(p+e.xyy)+e.yyx*map(p+e.yyx)+e.yxy*map(p+e.yxy)+e.xxx*map(p+e.xxx));
+}
+vec4 colAt(vec3 p){
+  vec3 c=vec3(0.); float g=0.; float ws=0.;
+  for(int i=0;i<12;i++){
+    if(i>=uN) break;
+    float d=max(blob(p,i),0.);
+    float w=exp(-d*14.);
+    c+=uC[i]*w; g+=uB[i].w*w; ws+=w;
+  }
+  ws=max(ws,1e-4);
+  return vec4(c/ws,g/ws);
+}
+bool sph(vec3 ro,vec3 rd,vec3 c,float R,out float t0,out float t1){
+  vec3 oc=ro-c; float b=dot(oc,rd); float h=b*b-dot(oc,oc)+R*R;
+  if(h<0.) return false; h=sqrt(h); t0=-b-h; t1=-b+h; return true;
+}
+float box(vec2 uv,vec2 sz,float bl){
+  vec2 q=abs(uv)-sz;
+  return 1.-smoothstep(-bl,bl,length(max(q,vec2(0.)))+min(max(q.x,q.y),0.));
+}
+vec3 studio(vec3 d){
+  vec3 c=uBg*1.3+vec3(.01,.012,.03);
+  c+=uBg*2.*(1.-smoothstep(0.,.35,abs(d.y+.05)));
+  if(d.y>0.) c+=vec3(.9,.95,1.)*2.2*box(d.xz/d.y-vec2(.15,-.25),vec2(.8,.45),.25);
+  if(d.z<0.) c+=uAccA*3.*box(d.xy/(-d.z)-vec2(-.6,.4),vec2(.1,.9),.12);
+  if(d.x>0.) c+=uAccB*2.6*box(d.zy/d.x-vec2(.3,.3),vec2(.12,.9),.12);
+  if(d.x<0.) c+=uAccB*1.4*box(d.zy/(-d.x)-vec2(-.2,.4),vec2(.5,.08),.1);
+  return c;
+}
+
+vec3 shadeBlob(vec3 p,vec3 rd){
+  vec3 N=nrm(p);
+  vec4 cg=colAt(p); vec3 base=cg.rgb; float gl2=cg.a;
+  float nv=max(dot(N,-rd),0.);
+  float F=.04+.96*pow(1.-nv,5.);
+  vec3 rr=refract(rd,N,.74);
+  float tt=.04;
+  for(int k=0;k<3;k++){ float d=map(p+rr*tt); if(d>-.002) break; tt+=max(-d,.04); }
+  float th=tt;
+  float wrap=clamp((dot(N,L)+.5)/1.5,0.,1.);
+  float back=pow(clamp(dot(rd,L),0.,1.),3.);
+  vec3 lit=base*(.12+.62*wrap);
+  vec3 sss=base*exp(-th*.7)*(.2+1.0*back);
+  vec3 core=base*(.2+.6*(1.-exp(-th*1.1)))*(1.+gl2*2.8);
+  vec3 rim=mix(base,vec3(1.),.4)*pow(1.-nv,2.2)*.8;
+  vec3 body=lit+sss+core+rim;
+  vec3 R=reflect(rd,N);
+  vec3 H=normalize(L-rd);
+  float sp=pow(max(dot(N,H),0.),150.)*2.4+pow(max(dot(N,H),0.),24.)*.12;
+  return body*(1.-F)+studio(R)*F*1.1+vec3(1.,.97,.95)*sp;
+}
+
+vec3 shadeFloor(vec3 P,vec3 rd,float t){
+  float r=length(P.xz);
+  float inside=1.-smoothstep(TRAY-.02,TRAY+.02,r);
+  float th=atan(P.z,P.x);
+  float thp=th<0.?th+TAU:th;
+  vec3 col=uBg*(.7+1.1*exp(-r*r*.05));
+  col=mix(col,col*1.3+uBg*.5,inside);
+  float sh=1.; float ao=1.; vec3 g=vec3(0.);
+  if(r<6.){
+    float s=.05;
+    for(int k=0;k<6;k++){ float d=map(P+L*s); sh=min(sh,6.*d/s); s+=clamp(d,.05,.4); if(sh<.001||s>6.) break; }
+    sh=clamp(sh,0.,1.);
+    ao=.35+.65*smoothstep(0.,.9,map(P+vec3(0.,.02,0.)));
+    for(int i=0;i<12;i++){
+      if(i>=uN) break;
+      vec2 o=P.xz-uB[i].xz;
+      float rr=uS[i].x+uS[i].z;
+      g+=uC[i]*exp(-dot(o,o)/(rr*rr*.9))*(.35+uB[i].w*1.2)*(1.-smoothstep(.2,3.,uB[i].y));
+    }
+  }
+  col*=mix(vec3(.45,.45,.55),vec3(1.),sh)*ao;
+  col+=g*.42;
+  // mirror-ish reflection of the jellies in the glossy tray
+  if(r<5.5){
+    vec3 rf=vec3(rd.x,-rd.y,rd.z);
+    float tr=.05; bool hr=false;
+    for(int k=0;k<6;k++){ float d=map(P+rf*tr); if(d<.004){ hr=true; break; } tr+=max(d*.9,.03); if(tr>5.) break; }
+    if(hr){ vec4 cg=colAt(P+rf*tr); col+=cg.rgb*(.5+cg.a*1.4)*mix(.1,.3,inside)*exp(-tr*.35); }
+  }
+  // sequencer rings: one per scale note, lighting up when played
+  for(int i=0;i<7;i++){
+    float rad=.7+.4*float(i);
+    float ln=1.-smoothstep(0.,.014+t*.0008,abs(r-rad));
+    vec3 rc=mix(uAccA,uAccB,float(i)/6.);
+    col+=rc*ln*(.1+uRing[i]*1.1)*inside;
+  }
+  // sixteen time ticks
+  float f16=thp/TAU*16.+.5;
+  float dist=abs(fract(f16)-.5)/16.*TAU*r;
+  float tk=1.-smoothstep(0.,.012+t*.0006,dist);
+  float stp=floor(f16);
+  float major=(mod(stp,4.)<.5)?1.:.4;
+  float tm=smoothstep(.4,.55,r)*(1.-smoothstep(3.25,3.4,r));
+  col+=mix(uAccA,vec3(1.),.4)*tk*tm*.14*major*inside;
+  col+=uAccB*exp(-r*r*40.)*.25*inside;
+  // the playhead: a bright line with a comet trail
+  float diff=mod(uHead-thp+TAU,TAU);
+  float dc=min(diff,TAU-diff);
+  float trail=exp(-diff*3.2)*step(diff,3.2);
+  float beam=exp(-pow(dc/.014,2.));
+  float hm=uHeadOn*tm*inside;
+  col+=(mix(uAccA,uAccB,.5)*trail*.2+vec3(1.)*beam*.7)*hm;
+  // glowing tray edge
+  float ed=abs(r-TRAY);
+  col+=mix(uAccA,uAccB,.5+.5*sin(thp*2.+uT*.4))*((1.-smoothstep(0.,.04,ed))*.8+exp(-ed*7.)*.12);
+  // ripples
+  for(int k=0;k<8;k++){
+    float age=uT-uRip[k].z;
+    if(age>0.&&age<2.4){
+      float d=length(P.xz-uRip[k].xy);
+      float w=exp(-pow((d-age*2.3)/(.06+.05*age),2.));
+      col+=uRipC[k]*w*exp(-age*1.7)*uRip[k].w*.9;
+    }
+  }
+  // soft bokeh lights drifting beyond the tray
+  vec2 gp=P.xz*.5; vec2 id=floor(gp); vec2 fp=fract(gp)-.5;
+  float h=hash(id);
+  vec2 off=(vec2(hash(id+3.1),hash(id+7.7))-.5)*.5;
+  float rr2=.12+.16*hash(id+1.9);
+  float tw=.55+.45*sin(uT*(.5+h*1.3)+h*40.);
+  vec3 bc=mix(uAccA,uAccB,hash(id+9.3));
+  float outm=smoothstep(TRAY+.2,TRAY+1.6,r)*(1.-smoothstep(8.,14.,r));
+  col+=bc*(1.-smoothstep(rr2*.55,rr2,length(fp-off)))*step(.6,h)*tw*.16*outm;
+  return mix(col,uBg*.6,smoothstep(12.,30.,t));
+}
+
+void main(){
+  vec2 uv=(gl_FragCoord.xy*2.-uRes)/uRes.y; uv.x+=uShift; uv.y+=uShiftY;
+  vec3 ro=uEye;
+  vec3 rd=normalize(uF+uR*uv.x*uTan+uU*uv.y*uTan);
+  float tf=rd.y<-1e-4?-ro.y/rd.y:1e9;
+  vec3 col=uBg*1.2;
+  float t0,t1; bool hit=false; float t=0.; float dm=1e5; float tmn=0.;
+  if(sph(ro,rd,vec3(0.,1.4,0.),4.9,t0,t1)){
+    t=max(t0,0.);
+    float tend=min(t1,tf);
+    for(int i=0;i<32;i++){
+      float d=map(ro+rd*t);
+      if(d<dm){ dm=d; tmn=t; }
+      if(d<.0015){ hit=true; break; }
+      t+=max(d*.85,.003);
+      if(t>tend) break;
+    }
+  }
+  if(hit && t<tf){
+    col=shadeBlob(ro+rd*t,rd);
+  } else {
+    if(tf<1e8) col=shadeFloor(ro+rd*tf,rd,tf);
+    if(dm<2.4){
+      vec4 cg=colAt(ro+rd*tmn);
+      col+=cg.rgb*(.3+cg.a*1.3)*exp(-max(dm,0.)*4.5)*.5;
+    }
+  }
+  col=1.-exp(-col*1.2);
+  vec2 q=gl_FragCoord.xy/uRes-.5;
+  col*=1.-.55*dot(q,q);
+  col=mix(col*12.92,1.055*pow(max(col,vec3(0.)),vec3(1./2.4))-.055,step(vec3(.0031308),col));
+  col+=(hash(gl_FragCoord.xy+uT)-.5)/255.;
+  fragColor=vec4(col,1.);
+}`;
+
+function compile(type, src) {
+  const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+  return s;
+}
+let prog;
+try {
+  prog = gl.createProgram();
+  gl.attachShader(prog, compile(gl.VERTEX_SHADER, VS.trim()));
+  gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FS.trim()));
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+} catch (e) {
+  console.error(e); window.__shaderError = String(e.message);
+  $('#fb').classList.add('on'); $('#fb p').textContent = String(e.message).slice(0, 400); return;
+}
+gl.useProgram(prog);
+const U = {};
+['uRes','uT','uTan','uShift','uShiftY','uK','uHead','uHeadOn','uEye','uF','uR','uU','uBg','uAccA','uAccB','uN','uB','uS','uC','uRip','uRipC','uRing']
+  .forEach(n => U[n] = gl.getUniformLocation(prog, n));
+gl.bindVertexArray(gl.createVertexArray());
+
+/* ───────── music ───────── */
+const SCALES = {
+  pent:  { name: 'Pentatonic', n: [0, 2, 4, 7, 9] },
+  major: { name: 'Major',      n: [0, 2, 4, 5, 7, 9, 11] },
+  minor: { name: 'Minor',      n: [0, 2, 3, 5, 7, 8, 10] },
+  blues: { name: 'Blues',      n: [0, 3, 5, 6, 7, 10] },
+  hira:  { name: 'Hirajoshi',  n: [0, 2, 3, 7, 8] },
+};
+const NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
+const NR = 7, R0 = .7, RS = .4, TRAY = 3.5, WALL = 3.2, MAXB = 12;
+const G = { goo: .4, bnc: .6, cling: false, moon: false, fuse: true, play: true, beat: true, bpm: 100, scale: 'pent', key: 0, timbre: 'bloop', tool: 'grab' };
+
+const Au = {
+  ctx: null, master: null, rev: null, dly: null, nb: null, vol: .8, on: true, voices: 0,
+  unlock() {
+    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+    const c = this.ctx = new AC();
+    const comp = c.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 4;
+    this.master = c.createGain(); this.master.gain.value = this.vol; this.master.connect(comp).connect(c.destination);
+    // reverb from a generated impulse
+    const len = (c.sampleRate * 1.9) | 0, ir = c.createBuffer(2, len, c.sampleRate);
+    for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.6); }
+    const conv = c.createConvolver(); conv.buffer = ir;
+    this.rev = c.createGain(); this.rev.connect(conv);
+    const rw = c.createGain(); rw.gain.value = .5; conv.connect(rw).connect(this.master);
+    // ping-pong-ish echo
+    const dl = c.createDelay(1); dl.delayTime.value = .33;
+    const fb = c.createGain(); fb.gain.value = .34;
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2200;
+    this.dly = c.createGain(); this.dly.connect(dl); dl.connect(lp); lp.connect(fb); fb.connect(dl);
+    const dw = c.createGain(); dw.gain.value = .4; lp.connect(dw).connect(this.master);
+    this.nb = c.createBuffer(1, c.sampleRate, c.sampleRate);
+    const nd = this.nb.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+  },
+  ok() { return this.on && this.ctx && this.ctx.state === 'running'; },
+  setVol(v) { this.vol = v; if (this.master) this.master.gain.value = v; },
+  env(g, t, a, pk, dec) { g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(pk, .0002), t + a); g.gain.exponentialRampToValueAtTime(.0001, t + a + dec); },
+  send(node, rev, dly) {
+    node.connect(this.master);
+    const a = this.ctx.createGain(); a.gain.value = rev; node.connect(a).connect(this.rev);
+    const b = this.ctx.createGain(); b.gain.value = dly; node.connect(b).connect(this.dly);
+  },
+  voice(freq, vol, dur, type) {
+    if (!this.ok() || this.voices > 20) return;
+    const c = this.ctx, t = c.currentTime; this.voices++;
+    setTimeout(() => { this.voices--; }, (dur + .5) * 1000);
+    const out = c.createGain(), lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = type === 'bell' ? 7000 : 3400;
+    out.connect(lp); this.send(lp, .38, .22);
+    const part = (m, a, d, wave, bend) => {
+      const o = c.createOscillator(), g = c.createGain(); o.type = wave || 'sine';
+      if (bend) { o.frequency.setValueAtTime(freq * m * bend, t); o.frequency.exponentialRampToValueAtTime(freq * m, t + .07); } else o.frequency.value = freq * m;
+      this.env(g, t, .005, vol * a, d); o.connect(g).connect(out); o.start(t); o.stop(t + d + .08);
+    };
+    if (type === 'bell') { part(1, .5, dur * 1.5); part(2.76, .22, dur * .8); part(5.4, .1, dur * .45); part(8.9, .04, dur * .25); }
+    else if (type === 'marimba') { part(1, .6, dur * .7); part(4, .22, dur * .12); part(9.2, .06, dur * .05); }
+    else { part(1, .55, dur, 'sine', 1.7); part(2, .16, dur * .6, 'triangle', 1.4); }
+  },
+  kick(v) {
+    if (!this.ok()) return; const c = this.ctx, t = c.currentTime;
+    const o = c.createOscillator(), g = c.createGain(); o.type = 'sine';
+    o.frequency.setValueAtTime(130, t); o.frequency.exponentialRampToValueAtTime(42, t + .14);
+    this.env(g, t, .003, v, .26); o.connect(g).connect(this.master); o.start(t); o.stop(t + .4);
+  },
+  hat(v) {
+    if (!this.ok()) return; const c = this.ctx, t = c.currentTime;
+    const s = c.createBufferSource(); s.buffer = this.nb; s.start(t, Math.random() * .5, .08);
+    const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 7500;
+    const g = c.createGain(); this.env(g, t, .002, v, .04); s.connect(hp).connect(g).connect(this.master);
+  },
+  thump(v) {
+    if (!this.ok()) return; const c = this.ctx, t = c.currentTime;
+    const o = c.createOscillator(), g = c.createGain(); o.type = 'sine';
+    o.frequency.setValueAtTime(90, t); o.frequency.exponentialRampToValueAtTime(34, t + .3);
+    this.env(g, t, .004, v, .38); o.connect(g).connect(this.master); o.start(t); o.stop(t + .5);
+  },
+  squish(v) {
+    if (!this.ok()) return; const c = this.ctx, t = c.currentTime;
+    const s = c.createBufferSource(); s.buffer = this.nb; s.start(t, Math.random() * .5, .3);
+    const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 3.5;
+    bp.frequency.setValueAtTime(520, t); bp.frequency.exponentialRampToValueAtTime(1300, t + .2);
+    const g = c.createGain(); this.env(g, t, .012, v, .2); s.connect(bp).connect(g).connect(this.master);
+  },
+};
+['pointerdown', 'keydown', 'touchstart'].forEach(e => addEventListener(e, () => { Au.unlock(); $('#wake').classList.add('gone'); }, { capture: true, passive: true }));
+
+/* ───────── jelly world ───────── */
+const blobs = [];
+let nextCi = 0, notes = 0, perfT = 0, head = 0;
+const stamps = [], ringE = new Float32Array(NR);
+const ripples = []; for (let i = 0; i < 8; i++) ripples.push({ x: 0, z: 0, t0: -100, s: 0, c: [1, 1, 1] });
+let ripI = 0;
+const vort = { on: false, x: 0, z: 0 };
+const palCol = i => hexLin(MOODS[moodKey].jelly[i % 6]);
+function mkBlob(x, y, z, r, ci) {
+  return { x, y, z, vx: 0, vy: 0, vz: 0, r, e: [0, 0, 0], ev: [0, 0, 0], wob: 0, glow: 0, ci, col: palCol(ci), sc: [r, r, r], held: false, id: Math.random() * 100, quiet: 0, cool: 0 };
+}
+function addRipple(x, z, s, b) {
+  const r = ripples[ripI++ % 8]; r.x = x; r.z = z; r.t0 = perfT; r.s = s; r.c = b ? b.col.map(c => Math.min(1, c * 1.1 + .05)) : cur.a;
+}
+const ringOf = b => Math.max(0, Math.min(NR - 1, Math.round((Math.hypot(b.x, b.z) - R0) / RS)));
+function midiOf(b) {
+  const sc = SCALES[G.scale].n, i = ringOf(b);
+  let m = 55 + G.key + sc[i % sc.length] + 12 * Math.floor(i / sc.length);
+  if (b.r > .85) m -= 12; else if (b.r < .34) m += 12;
+  return m;
+}
+const freqOf = m => 440 * Math.pow(2, (m - 69) / 12);
+const nameOf = m => NAMES[((m % 12) + 12) % 12] + (Math.floor(m / 12) - 1);
+function playBlob(b, vol, label) {
+  const m = midiOf(b);
+  Au.voice(freqOf(m), vol * .8, .45 + b.r * .9, G.timbre);
+  notes++; stamps.push(perfT);
+  if (label) spawnLabel(nameOf(m), b.x, b.y + b.sc[1] + .15, b.z);
+}
+function fire(b, vol = .7) {
+  b.glow = 1; b.quiet = perfT + .18;
+  if (!b.held && b.y < b.sc[1] + .12) b.vy += 2.3;
+  b.ev[1] += 2.2; b.wob = Math.min(.05, b.wob + .015);
+  ringE[ringOf(b)] = 1; addRipple(b.x, b.z, .7, b);
+  playBlob(b, vol, true);
+}
+function addBlob(x, z, y = 3.8) {
+  if (blobs.length >= MAXB) { toast('The tray is full — Clear or Compose for fresh jellies'); return null; }
+  const b = mkBlob(x, y, z, .42 + Math.random() * .2, nextCi++);
+  b.vx = (Math.random() - .5); b.vz = (Math.random() - .5);
+  blobs.push(b); return b;
+}
+function compose() {
+  blobs.length = 0; nextCi = Math.floor(Math.random() * 6);
+  const incs = [2, 2, 2, 2, 2, 3, 3]; for (let i = incs.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [incs[i], incs[j]] = [incs[j], incs[i]]; }
+  let step = Math.floor(Math.random() * 16), ring = 3;
+  for (let i = 0; i < incs.length; i++) {
+    ring = Math.max(1, Math.min(NR - 1, ring + Math.floor(Math.random() * 5) - 2));
+    const a = (step / 16) * TAU + .12, rad = R0 + RS * ring;
+    const b = mkBlob(Math.cos(a) * rad, 1.4 + i * .35, Math.sin(a) * rad, .4 + Math.random() * .12, nextCi++);
+    blobs.push(b); step += incs[i];
+  }
+  head = 0;
+}
+function fuse(a, b) {
+  const va = a.r ** 3, vb = b.r ** 3, v = va + vb, big = va >= vb ? a : b, small = big === a ? b : a;
+  const ma = midiOf(a), mb = midiOf(b);
+  big.x = (a.x * va + b.x * vb) / v; big.y = (a.y * va + b.y * vb) / v; big.z = (a.z * va + b.z * vb) / v;
+  big.vx = (a.vx * va + b.vx * vb) / v; big.vy = (a.vy * va + b.vy * vb) / v; big.vz = (a.vz * va + b.vz * vb) / v;
+  big.r = Math.min(1.1, Math.cbrt(v)); big.wob = .06; big.glow = 1; big.ev[1] -= 4; big.ev[0] += 3; big.ev[2] += 3;
+  blobs.splice(blobs.indexOf(small), 1);
+  addRipple(big.x, big.z, .9, big);
+  Au.voice(freqOf(ma), .35, 1, G.timbre); Au.voice(freqOf(mb), .3, 1, G.timbre); Au.thump(.5);
+  spawnLabel('fuse', big.x, big.y + big.sc[1] + .2, big.z);
+}
+function splitBlob(b) {
+  if (blobs.length >= MAXB) { toast('The tray is full'); return; }
+  if (b.r < .3) { toast('Too small to split any more'); return; }
+  const nr = b.r * Math.cbrt(.5), a = Math.random() * TAU, dx = Math.cos(a), dz = Math.sin(a);
+  b.r = nr; const c = mkBlob(b.x + dx * nr * .7, b.y + .1, b.z + dz * nr * .7, nr, nextCi++);
+  b.x -= dx * nr * .7; b.z -= dz * nr * .7;
+  b.vx -= dx * 2.4; b.vz -= dz * 2.4; c.vx = dx * 2.4; c.vz = dz * 2.4; b.vy = c.vy = 2.8;
+  b.wob = c.wob = .05; b.glow = c.glow = 1; blobs.push(c);
+  addRipple(b.x, b.z, .8, b); playBlob(b, .6, true); playBlob(c, .5, true);
+}
+function impact(b, speed, nx, ny, nz, floorHit) {
+  if (speed < .6) return;
+  const k = Math.min(speed, 9);
+  b.ev[0] -= k * 3.2 * Math.abs(nx) - k * 1.5 * Math.abs(ny);
+  b.ev[1] -= k * 3.2 * Math.abs(ny) - k * 1.5 * (Math.abs(nx) + Math.abs(nz)) * .5;
+  b.ev[2] -= k * 3.2 * Math.abs(nz) - k * 1.5 * Math.abs(ny);
+  b.wob = Math.min(.06, b.wob + k * .006);
+  if (speed > 1.3 && perfT > b.quiet && perfT > b.cool) {
+    b.cool = perfT + .09; b.glow = Math.max(b.glow, Math.min(1, k / 6));
+    playBlob(b, Math.min(.55, .12 + speed / 12), false);
+    if (floorHit && speed > 1.8) addRipple(b.x, b.z, Math.min(1, speed / 7), b);
+  }
+}
+function updateScales(b) {
+  const s0 = 1 + b.e[0], s1 = 1 + b.e[1], s2 = 1 + b.e[2], g = Math.cbrt(s0 * s1 * s2);
+  b.sc[0] = b.r * s0 / g; b.sc[1] = b.r * s1 / g; b.sc[2] = b.r * s2 / g;
+}
+const drag = { mode: null, id: -1, b: null, plane: null, tx: 0, ty: 0, tz: 0, lx: 0, ly: 0 };
+
+function stepWorld(dt) {
+  const grav = G.moon ? -4.2 : -16, rest = .12 + .6 * G.bnc;
+  for (const b of blobs) {
+    b.vy += grav * dt;
+    if (b.held) {
+      b.vx += ((drag.tx - b.x) * 230 - b.vx * 22) * dt;
+      b.vy += ((drag.ty - b.y) * 230 - b.vy * 22 - grav) * dt;
+      b.vz += ((drag.tz - b.z) * 230 - b.vz * 22) * dt;
+    }
+    if (vort.on) {
+      const dx = vort.x - b.x, dz = vort.z - b.z, d = Math.hypot(dx, dz) + .45, f = Math.min(40, 30 / d), sw = 11 / d;
+      b.vx += (dx / d * f - dz / d * sw) * dt; b.vz += (dz / d * f + dx / d * sw) * dt;
+    }
+  }
+  if (G.cling) for (let i = 0; i < blobs.length; i++) for (let j = i + 1; j < blobs.length; j++) {
+    const a = blobs[i], c = blobs[j], dx = c.x - a.x, dy = c.y - a.y, dz = c.z - a.z, d = Math.hypot(dx, dy, dz) || 1e-4, reach = (a.r + c.r) * 2.6;
+    if (d < reach && d > (a.r + c.r) * .8) {
+      const f = 11 * (1 - d / reach) * dt / d;
+      a.vx += dx * f; a.vy += dy * f * .5; a.vz += dz * f; c.vx -= dx * f; c.vy -= dy * f * .5; c.vz -= dz * f;
+    }
+  }
+  for (const b of blobs) {
+    b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
+    const ymin = b.sc[1];
+    if (b.y < ymin) {
+      b.y = ymin;
+      if (b.vy < 0) { const sp = -b.vy; if (sp > .7) { b.vy = sp * rest; impact(b, sp, 0, 1, 0, true); } else b.vy = 0; }
+      const fr = Math.exp(-1.5 * dt); b.vx *= fr; b.vz *= fr;
+    }
+    if (b.y > 5.2) { b.y = 5.2; if (b.vy > 0) b.vy = -b.vy * .3; }
+    const rad = Math.hypot(b.x, b.z), lim = WALL - b.r * .3;
+    if (rad > lim) {
+      const nx = b.x / rad, nz = b.z / rad; b.x = nx * lim; b.z = nz * lim;
+      const vn = b.vx * nx + b.vz * nz;
+      if (vn > 0) { b.vx -= (1 + rest) * vn * nx; b.vz -= (1 + rest) * vn * nz; if (vn > 1) impact(b, vn, nx, 0, nz, false); }
+    }
+  }
+  let toFuse = null;
+  for (let i = 0; i < blobs.length; i++) for (let j = i + 1; j < blobs.length; j++) {
+    const a = blobs[i], c = blobs[j];
+    let dx = c.x - a.x, dy = c.y - a.y, dz = c.z - a.z; const d = Math.hypot(dx, dy, dz) || 1e-4;
+    const minD = (a.r + c.r) * (G.goo > .6 ? .8 : .93) * (G.cling ? .92 : 1);
+    if (d < minD) {
+      dx /= d; dy /= d; dz /= d;
+      const ma = a.r ** 3, mc = c.r ** 3, pen = minD - d;
+      const wa = a.held ? 0 : mc / (ma + mc), wc = c.held ? 0 : ma / (ma + mc), ws = wa + wc || 1;
+      a.x -= dx * pen * wa / ws; a.y -= dy * pen * wa / ws; a.z -= dz * pen * wa / ws;
+      c.x += dx * pen * wc / ws; c.y += dy * pen * wc / ws; c.z += dz * pen * wc / ws;
+      const vn = (c.vx - a.vx) * dx + (c.vy - a.vy) * dy + (c.vz - a.vz) * dz;
+      if (vn < 0) {
+        const j2 = -(1 + rest * .8) * vn / (1 / ma + 1 / mc);
+        a.vx -= dx * j2 / ma; a.vy -= dy * j2 / ma; a.vz -= dz * j2 / ma;
+        c.vx += dx * j2 / mc; c.vy += dy * j2 / mc; c.vz += dz * j2 / mc;
+        if (-vn > .5) { impact(a, -vn * .8, dx, dy, dz, false); impact(c, -vn * .8, dx, dy, dz, false); }
+        if (G.fuse && -vn > 3.4 && !a.held && !c.held && !toFuse) toFuse = [a, c];
+      }
+    }
+  }
+  if (toFuse) fuse(toFuse[0], toFuse[1]);
+  for (const b of blobs) {
+    const tgt = [Math.min(Math.abs(b.vx) * .035, .35), Math.min(Math.abs(b.vy) * .03, .4) + .015 * Math.sin(perfT * 2 + b.id), Math.min(Math.abs(b.vz) * .035, .35)];
+    if (b.held) { tgt[0] += Math.min(Math.abs(drag.tx - b.x) * .12, .35); tgt[1] += Math.min(Math.abs(drag.ty - b.y) * .12, .35); tgt[2] += Math.min(Math.abs(drag.tz - b.z) * .12, .35); }
+    for (let k = 0; k < 3; k++) {
+      b.ev[k] += (-170 * (b.e[k] - tgt[k]) - 7 * b.ev[k]) * dt; b.e[k] += b.ev[k] * dt;
+      b.e[k] = Math.max(-.55, Math.min(.85, b.e[k]));
+    }
+    b.wob *= Math.exp(-3 * dt); b.glow *= Math.exp(-2.4 * dt);
+    updateScales(b);
+  }
+}
+function sequencer(dt) {
+  for (let i = 0; i < NR; i++) ringE[i] *= Math.exp(-3 * dt);
+  if (!G.play) return;
+  const p0 = head; head = (head + dt * G.bpm / 480) % 1; const p1 = head;
+  const s0 = Math.floor(p0 * 8), s1 = Math.floor(p1 * 8);
+  if (s1 !== s0 && G.beat) { if (s1 % 2 === 0) Au.kick(.5); else Au.hat(.22); }
+  for (const b of blobs) {
+    if (Math.hypot(b.x, b.z) < .4) continue;
+    const u = ((Math.atan2(b.z, b.x) / TAU) + 1) % 1;
+    if (p0 <= p1 ? (u > p0 && u <= p1) : (u > p0 || u <= p1)) fire(b);
+  }
+}
+
+/* ───────── camera ───────── */
+const cam = { yaw: 0, pitch: .74, zoom: 1, tgt: [0, .6, 0], tan: .4 };
+let W = 1, H = 1, shiftY = 0, scale = .85;
+const eye = [0, 0, 0], F = [0, 0, -1], Rv = [1, 0, 0], Uv = [0, 1, 0];
+const norm = v => { const l = Math.hypot(...v) || 1; return v.map(x => x / l); };
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+function updateCam() {
+  const dist = Math.max(10.6, 4.5 / (cam.tan * (W / H))) * cam.zoom, cp = Math.cos(cam.pitch);
+  eye[0] = cam.tgt[0] + dist * Math.sin(cam.yaw) * cp; eye[1] = cam.tgt[1] + dist * Math.sin(cam.pitch); eye[2] = cam.tgt[2] + dist * Math.cos(cam.yaw) * cp;
+  const f = norm([cam.tgt[0] - eye[0], cam.tgt[1] - eye[1], cam.tgt[2] - eye[2]]), r = norm(cross(f, [0, 1, 0])), u = cross(r, f);
+  for (let i = 0; i < 3; i++) { F[i] = f[i]; Rv[i] = r[i]; Uv[i] = u[i]; }
+}
+function rayAt(cx, cy) {
+  const ux = (2 * cx - W) / H, uy = (H - 2 * cy) / H + shiftY;
+  return { o: eye.slice(), d: norm([0, 1, 2].map(i => F[i] + Rv[i] * ux * cam.tan + Uv[i] * uy * cam.tan)) };
+}
+function toScreen(x, y, z) {
+  const v = [x - eye[0], y - eye[1], z - eye[2]], zz = v[0] * F[0] + v[1] * F[1] + v[2] * F[2];
+  if (zz < .1) return null;
+  const ux = (v[0] * Rv[0] + v[1] * Rv[1] + v[2] * Rv[2]) / (zz * cam.tan), uy = (v[0] * Uv[0] + v[1] * Uv[1] + v[2] * Uv[2]) / (zz * cam.tan);
+  return [(ux * H + W) / 2, (H - (uy - shiftY) * H) / 2];
+}
+function pickBlob(ray) {
+  let best = 1e9, bi = null;
+  for (const b of blobs) {
+    const s = [b.sc[0] * 1.15, b.sc[1] * 1.15, b.sc[2] * 1.15];
+    const o = [(ray.o[0] - b.x) / s[0], (ray.o[1] - b.y) / s[1], (ray.o[2] - b.z) / s[2]], d = [ray.d[0] / s[0], ray.d[1] / s[1], ray.d[2] / s[2]];
+    const a = d[0] * d[0] + d[1] * d[1] + d[2] * d[2], bq = o[0] * d[0] + o[1] * d[1] + o[2] * d[2], c = o[0] * o[0] + o[1] * o[1] + o[2] * o[2] - 1, h = bq * bq - a * c;
+    if (h < 0) continue; const t = (-bq - Math.sqrt(h)) / a;
+    if (t > 0 && t < best) { best = t; bi = { b, t }; }
+  }
+  return bi;
+}
+function floorPoint(ray) {
+  if (ray.d[1] > -1e-3) return null;
+  const t = -ray.o[1] / ray.d[1], q = [ray.o[0] + ray.d[0] * t, 0, ray.o[2] + ray.d[2] * t], r = Math.hypot(q[0], q[2]), lim = TRAY - .2;
+  if (r > lim) { q[0] *= lim / r; q[2] *= lim / r; }
+  return q;
+}
+function planeHit(ray, p, n) {
+  const den = ray.d[0] * n[0] + ray.d[1] * n[1] + ray.d[2] * n[2]; if (Math.abs(den) < 1e-5) return null;
+  const t = ((p[0] - ray.o[0]) * n[0] + (p[1] - ray.o[1]) * n[1] + (p[2] - ray.o[2]) * n[2]) / den;
+  return [ray.o[0] + ray.d[0] * t, ray.o[1] + ray.d[1] * t, ray.o[2] + ray.d[2] * t];
+}
+
+/* ───────── labels, toast ───────── */
+const labelsEl = $('#labels');
+function spawnLabel(text, x, y, z) {
+  if (labelsEl.children.length > 14) return;
+  const p = toScreen(x, y, z); if (!p) return;
+  const d = document.createElement('div'); d.className = 'nl'; d.textContent = text; d.style.left = p[0] + 'px'; d.style.top = p[1] + 'px';
+  labelsEl.appendChild(d); setTimeout(() => d.remove(), 980);
+}
+const toastEl = $('#toast'); let toastT = 0;
+function toast(m) { toastEl.textContent = m; toastEl.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => toastEl.classList.remove('on'), 2300); }
+
+/* ───────── input ───────── */
+let hoverX = 0, hoverY = 0, hoverDirty = false;
+const HINTS = {
+  grab: 'Grab a jelly and fling it — where it lands decides its note. Drag empty tray to orbit.',
+  poke: 'Poke a jelly to make it sing, or tap the floor for a shockwave.',
+  drop: 'Tap the tray to drop a new jelly right there.',
+  split: 'Tap a jelly to split it in two — smaller jellies ring higher.',
+  remove: 'Tap a jelly to remove it from the tray.',
+  vortex: 'Hold on the tray to pull every jelly into a whirlpool.',
+};
+function setTool(t) {
+  G.tool = t;
+  document.querySelectorAll('[data-tool]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tool === t)));
+  $('#hint').textContent = HINTS[t]; vort.on = false; hoverDirty = true;
+}
+function setGrabTarget(x, y) {
+  const q = planeHit(rayAt(x, y), drag.plane.p, F); if (!q) return;
+  const rad = Math.hypot(q[0], q[2]), lim = WALL - .3; if (rad > lim) { q[0] *= lim / rad; q[2] *= lim / rad; }
+  drag.tx = q[0]; drag.ty = Math.max(drag.b.sc[1], Math.min(q[1], 4.6)); drag.tz = q[2];
+}
+function shock(q) {
+  addRipple(q[0], q[2], 1, null); Au.thump(.45);
+  for (const b of blobs) {
+    const dx = b.x - q[0], dz = b.z - q[2], d = Math.hypot(dx, dz) + .3;
+    if (d < 3.4) { const v = 7 / (d + .6); b.vx += dx / d * v; b.vz += dz / d * v; b.vy += v * .45; b.wob = .05; b.ev[1] += 1.5; }
+  }
+}
+canvas.addEventListener('pointerdown', e => {
+  if (drag.mode) return;
+  const ray = rayAt(e.clientX, e.clientY), hit = pickBlob(ray), q = floorPoint(ray);
+  drag.id = e.pointerId; drag.lx = e.clientX; drag.ly = e.clientY;
+  try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+  e.preventDefault();
+  if (e.pointerType === 'mouse' && e.button > 0) { drag.mode = 'orbit'; return; }
+  drag.mode = 'tap';
+  switch (G.tool) {
+    case 'grab':
+      if (hit) {
+        drag.mode = 'grab'; drag.b = hit.b; hit.b.held = true; drag.plane = { p: [hit.b.x, hit.b.y, hit.b.z] };
+        drag.tx = hit.b.x; drag.ty = hit.b.y; drag.tz = hit.b.z; hit.b.ev[1] -= 3; hit.b.wob = .05; hit.b.glow = 1;
+        Au.squish(.2); canvas.dataset.c = 'grabbing';
+      } else { drag.mode = 'orbit'; canvas.dataset.c = 'orbit'; }
+      break;
+    case 'poke':
+      if (hit) {
+        const b = hit.b, p = [ray.o[0] + ray.d[0] * hit.t, ray.o[1] + ray.d[1] * hit.t, ray.o[2] + ray.d[2] * hit.t];
+        const dx = b.x - p[0], dy = b.y - p[1], dz = b.z - p[2], l = Math.hypot(dx, dy, dz) || 1;
+        b.vx += dx / l * 3.5; b.vz += dz / l * 3.5; b.vy += 3 + Math.max(0, dy / l) * 2; fire(b, .85);
+      } else if (q) shock(q);
+      break;
+    case 'drop': if (q && !hit) addBlob(q[0], q[2]); break;
+    case 'split': if (hit) splitBlob(hit.b); break;
+    case 'remove': if (hit) blobs.splice(blobs.indexOf(hit.b), 1); break;
+    case 'vortex': if (q) { vort.on = true; vort.x = q[0]; vort.z = q[2]; } drag.mode = 'vortex'; break;
+  }
+});
+canvas.addEventListener('pointermove', e => {
+  if (e.pointerId !== drag.id || !drag.mode) { hoverX = e.clientX; hoverY = e.clientY; hoverDirty = true; return; }
+  const dx = e.clientX - drag.lx, dy = e.clientY - drag.ly; drag.lx = e.clientX; drag.ly = e.clientY;
+  if (drag.mode === 'grab') setGrabTarget(e.clientX, e.clientY);
+  else if (drag.mode === 'orbit') { cam.yaw -= dx * .006; cam.pitch = Math.max(.25, Math.min(1.3, cam.pitch + dy * .005)); }
+  else if (drag.mode === 'vortex') { const q = floorPoint(rayAt(e.clientX, e.clientY)); if (q) { vort.x = q[0]; vort.z = q[2]; } }
+});
+const endP = e => {
+  if (e.pointerId !== drag.id) return;
+  if (drag.mode === 'grab' && drag.b) { drag.b.held = false; drag.b.wob = .05; Au.squish(.25); }
+  vort.on = false; drag.mode = null; drag.id = -1; drag.b = null; canvas.dataset.c = ''; hoverDirty = true;
+};
+['pointerup', 'pointercancel', 'lostpointercapture'].forEach(t => canvas.addEventListener(t, endP));
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+canvas.addEventListener('wheel', e => { e.preventDefault(); cam.zoom = Math.max(.7, Math.min(1.5, cam.zoom * Math.exp(e.deltaY * .001))); }, { passive: false });
+canvas.addEventListener('dblclick', e => {
+  if (G.tool === 'drop') return;
+  const ray = rayAt(e.clientX, e.clientY), q = floorPoint(ray); if (q && !pickBlob(ray)) addBlob(q[0], q[2]);
+});
+
+/* ───────── UI wiring ───────── */
+const mk = (tag, cls, html) => { const el = document.createElement(tag); if (cls) el.className = cls; if (html != null) el.innerHTML = html; return el; };
+function chipGroup(host, items, get, set) {
+  const els = {};
+  for (const [k, label] of items) {
+    const b = mk('button', 'chip', label); b.type = 'button';
+    b.onclick = () => { set(k); sync(); }; host.appendChild(b); els[k] = b;
+  }
+  return () => { for (const k in els) els[k].setAttribute('aria-pressed', String(get() === k)); };
+}
+const refreshScale = chipGroup($('#scales'), Object.entries(SCALES).map(([k, v]) => [k, v.name]), () => G.scale, k => { G.scale = k; });
+const refreshVoice = chipGroup($('#voices'), [['bloop', 'Bloop'], ['bell', 'Bell'], ['marimba', 'Marimba']], () => G.timbre, k => { G.timbre = k; Au.unlock(); });
+const keySel = $('#key'); NAMES.forEach((n, i) => { const o = mk('option', '', n + (i === 0 ? ' (default)' : '')); o.value = i; keySel.appendChild(o); });
+keySel.onchange = () => { G.key = +keySel.value; };
+const moodsEl = $('#moods');
+for (const [k, m] of Object.entries(MOODS)) {
+  const b = mk('button', '', `<span class="dots">${m.jelly.slice(0, 4).map(c => `<i style="background:${c}"></i>`).join('')}</span>${m.name}`); b.type = 'button'; b.dataset.k = k;
+  b.onclick = () => setMood(k); moodsEl.appendChild(b);
+}
+function setMood(k) {
+  moodKey = k; const m = MOODS[k], r = document.documentElement.style;
+  r.setProperty('--a', m.a); r.setProperty('--b', m.b); r.setProperty('--bg', m.bg);
+  for (const b of moodsEl.children) b.setAttribute('aria-pressed', String(b.dataset.k === k));
+  for (const b of blobs) b.col = b.col.slice();
+}
+const goo = $('#goo'), bnc = $('#bnc'), bpm = $('#bpm'), vol = $('#vol');
+function sync() {
+  G.goo = goo.value / 100; G.bnc = bnc.value / 100; G.bpm = +bpm.value; Au.setVol(vol.value / 100);
+  $('#gooO').textContent = G.goo.toFixed(2); $('#bncO').textContent = G.bnc.toFixed(2); $('#bpmO').textContent = G.bpm + ' bpm'; $('#volO').textContent = vol.value + '%';
+  for (const el of [goo, bnc, bpm, vol]) { const f = (el.value - el.min) / (el.max - el.min) * 100; el.style.setProperty('--f', f + '%'); }
+  refreshScale(); refreshVoice();
+}
+[goo, bnc, bpm, vol].forEach(el => el.oninput = sync);
+$('#add').onclick = () => { const a = Math.random() * TAU, r = 1 + Math.random() * 1.8; addBlob(Math.cos(a) * r, Math.sin(a) * r); };
+$('#shake').onclick = () => { for (const b of blobs) { b.vy += 6 + Math.random() * 4; b.vx += (Math.random() - .5) * 6; b.vz += (Math.random() - .5) * 6; b.wob = .05; } Au.squish(.3); };
+$('#compose').onclick = () => { compose(); toast('A fresh melody'); };
+$('#clear').onclick = () => { blobs.length = 0; toast('Empty tray — tap the floor to drop jellies'); };
+$('#cling').onchange = e => { G.cling = e.target.checked; };
+$('#moon').onchange = e => { G.moon = e.target.checked; };
+$('#fuse').onchange = e => { G.fuse = e.target.checked; };
+$('#beat').onchange = e => { G.beat = e.target.checked; };
+$('#snd').onchange = e => { Au.on = e.target.checked; };
+document.querySelectorAll('[data-tool]').forEach(b => b.onclick = () => setTool(b.dataset.tool));
+const playBtn = $('#play');
+function setPlay(v) {
+  G.play = v; playBtn.setAttribute('aria-pressed', String(v)); $('#playTx').textContent = v ? 'Playing' : 'Paused';
+  $('#playIco').innerHTML = v ? '<path d="M8 5v14M16 5v14"/>' : '<path d="M7 4l13 8-13 8z"/>';
+}
+playBtn.onclick = () => setPlay(!G.play);
+let snapFlag = false; $('#snap').onclick = () => { snapFlag = true; };
+$('#mSound').onclick = () => { $('#cSound').classList.toggle('open'); $('#cJelly').classList.remove('open'); $('#mSound').setAttribute('aria-pressed', String($('#cSound').classList.contains('open'))); $('#mJelly').setAttribute('aria-pressed', 'false'); };
+$('#mJelly').onclick = () => { $('#cJelly').classList.toggle('open'); $('#cSound').classList.remove('open'); $('#mJelly').setAttribute('aria-pressed', String($('#cJelly').classList.contains('open'))); $('#mSound').setAttribute('aria-pressed', 'false'); };
+addEventListener('keydown', e => {
+  if (e.target.closest && e.target.closest('input,select,textarea')) return;
+  const k = e.key.toLowerCase(), tools = ['grab', 'poke', 'drop', 'split', 'vortex', 'remove'];
+  if (k >= '1' && k <= '6') setTool(tools[+k - 1]);
+  else if (k === ' ') { e.preventDefault(); setPlay(!G.play); }
+  else if (k === 'a') $('#add').click(); else if (k === 's') $('#shake').click(); else if (k === 'c') $('#compose').click();
+  else if (k === 'arrowleft') cam.yaw -= .12; else if (k === 'arrowright') cam.yaw += .12;
+});
+
+/* ───────── resize & render ───────── */
+function resize() {
+  const dpr = Math.min(devicePixelRatio || 1, 2);
+  W = innerWidth; H = innerHeight;
+  canvas.width = Math.max(1, Math.floor(W * dpr * scale)); canvas.height = Math.max(1, Math.floor(H * dpr * scale));
+  gl.viewport(0, 0, canvas.width, canvas.height);
+  shiftY = W <= 900 ? -.1 : 0;
+}
+addEventListener('resize', resize);
+resize();
+
+const bArr = new Float32Array(48), sArr = new Float32Array(48), cArr = new Float32Array(36), rArr = new Float32Array(32), rcArr = new Float32Array(24);
+function render() {
+  const n = blobs.length;
+  for (const k of ['bg', 'a', 'b']) { const t = hexLin(MOODS[moodKey][k]); for (let i = 0; i < 3; i++) cur[k][i] += (t[i] - cur[k][i]) * .07; }
+  for (let i = 0; i < n; i++) {
+    const b = blobs[i], tc = palCol(b.ci);
+    for (let k = 0; k < 3; k++) b.col[k] += (tc[k] - b.col[k]) * .08;
+    bArr.set([b.x, b.y, b.z, Math.min(1, b.glow)], 4 * i);
+    sArr.set([b.sc[0], b.sc[1], b.sc[2], Math.min(b.wob, .06)], 4 * i);
+    cArr.set(b.col, 3 * i);
+  }
+  for (let i = 0; i < 8; i++) { const r = ripples[i]; rArr.set([r.x, r.z, r.t0, r.s], 4 * i); rcArr.set(r.c, 3 * i); }
+  updateCam();
+  gl.uniform2f(U.uRes, canvas.width, canvas.height);
+  gl.uniform1f(U.uT, perfT); gl.uniform1f(U.uTan, cam.tan); gl.uniform1f(U.uShift, 0); gl.uniform1f(U.uShiftY, shiftY);
+  gl.uniform1f(U.uK, .03 + .5 * Math.pow(G.goo, 1.3));
+  gl.uniform1f(U.uHead, head * TAU); gl.uniform1f(U.uHeadOn, G.play ? 1 : .25);
+  gl.uniform3fv(U.uEye, eye); gl.uniform3fv(U.uF, F); gl.uniform3fv(U.uR, Rv); gl.uniform3fv(U.uU, Uv);
+  gl.uniform3fv(U.uBg, cur.bg); gl.uniform3fv(U.uAccA, cur.a); gl.uniform3fv(U.uAccB, cur.b);
+  gl.uniform1i(U.uN, n);
+  gl.uniform4fv(U.uB, bArr); gl.uniform4fv(U.uS, sArr); gl.uniform3fv(U.uC, cArr);
+  gl.uniform4fv(U.uRip, rArr); gl.uniform3fv(U.uRipC, rcArr); gl.uniform1fv(U.uRing, ringE);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  if (snapFlag) {
+    snapFlag = false;
+    canvas.toBlob(bl => { if (!bl) return; const a = document.createElement('a'); a.href = URL.createObjectURL(bl); a.download = 'jellytone.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); toast('Saved your jelly'); });
+  }
+}
+function hud() {
+  $('#sN').textContent = blobs.length;
+  while (stamps.length && perfT - stamps[0] > 3) stamps.shift();
+  $('#sG').style.width = Math.min(100, stamps.length / 14 * 100) + '%';
+}
+
+setMood('neon'); setTool('grab'); sync(); setPlay(true); compose();
+window.__jt = { G, blobs, get notes() { return notes; }, get head() { return head; }, advance(s) { for (let t = 0; t < s; t += 1 / 60) { perfT += 1 / 60; for (let k = 0; k < 2; k++) stepWorld(1 / 120); sequencer(1 / 60); } } };
+let last = performance.now(), acc = 0, hudT = 0, ema = 16, adaptT = 0, first = true;
+function frame(now) {
+  const dt = Math.min((now - last) / 1000, .1); last = now; perfT += dt;
+  acc += dt; const h = 1 / 120; let st = 0;
+  while (acc >= h && st < 8) { stepWorld(h); acc -= h; st++; }
+  if (st === 8) acc = 0;
+  sequencer(dt);
+  if (hoverDirty && !drag.mode) {
+    hoverDirty = false; updateCam();
+    const ray = rayAt(hoverX, hoverY), hit = pickBlob(ray);
+    canvas.dataset.c = G.tool === 'grab' ? (hit ? 'grab' : '') : G.tool === 'split' ? (hit ? 'pointer' : '') : 'cross';
+  }
+  render();
+  if (first) { first = false; document.body.classList.add('ready'); }
+  ema += (dt * 1000 - ema) * .05; adaptT += dt;
+  if (adaptT > 1.5) {
+    adaptT = 0;
+    if (ema > 24 && scale > .7) { scale = Math.max(.7, scale * .9); resize(); }
+    else if (ema < 19 && scale < .9) { scale = Math.min(.9, scale + .05); resize(); }
+  }
+  hudT += dt; if (hudT > .2) { hudT = 0; hud(); }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
