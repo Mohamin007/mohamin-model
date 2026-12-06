@@ -1,0 +1,998 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>the last pulse / an ascii film</title>
+<style>
+  html,body{margin:0;height:100%;background:#020308;overflow:hidden;user-select:none;-webkit-user-select:none}
+  #stage{position:fixed;inset:0;background:radial-gradient(ellipse at 50% 45%,#070b16 0%,#020308 75%)}
+  canvas{display:block}
+  .scan{position:fixed;inset:0;pointer-events:none;z-index:3;
+    background:repeating-linear-gradient(to bottom,rgba(0,0,0,0) 0 2px,rgba(0,0,0,.12) 2px 3px,rgba(0,0,0,0) 3px 4px)}
+  .vig{position:fixed;inset:0;pointer-events:none;z-index:4;
+    background:radial-gradient(ellipse at center,rgba(0,0,0,0) 55%,rgba(0,0,0,.48) 100%)}
+  #tcard{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    z-index:6;pointer-events:none;opacity:0}
+  #tcard::before{content:"";position:absolute;inset:0;
+    background:radial-gradient(ellipse at center,rgba(2,3,8,.8) 0%,rgba(2,3,8,.5) 45%,rgba(2,3,8,0) 78%)}
+  #tart{position:relative;font-family:"DejaVu Sans Mono",Menlo,Consolas,monospace;color:#e8eefb;font-size:min(28px,4.6vw);
+    line-height:1.05;margin:0;text-shadow:0 0 18px rgba(130,170,255,.5),0 2px 10px rgba(0,0,0,.9);letter-spacing:2px}
+  #tsub{position:relative;font-family:"DejaVu Sans Mono",Menlo,Consolas,monospace;color:#9fb2d2;font-size:min(13px,2.2vw);
+    letter-spacing:.35em;margin-top:22px;text-transform:lowercase;text-shadow:0 2px 8px rgba(0,0,0,.9)}
+  #tsub2{position:relative;font-family:"DejaVu Sans Mono",Menlo,Consolas,monospace;color:#5d7290;font-size:min(10px,1.8vw);
+    letter-spacing:.5em;margin-top:10px;text-transform:lowercase}
+  #cap{position:fixed;left:0;right:0;bottom:7.5%;text-align:center;z-index:6;pointer-events:none;
+    font:13px/1.6 "DejaVu Sans Mono",Menlo,Consolas,monospace;color:#c7d3e8;letter-spacing:.14em;
+    text-shadow:0 0 10px rgba(90,130,220,.45),0 2px 6px rgba(0,0,0,.9);opacity:0;transition:opacity .65s;padding:0 6vw}
+  #mark{position:fixed;left:12px;top:10px;z-index:5;font:11px "DejaVu Sans Mono",Menlo,monospace;
+    color:#5a7186;opacity:.4;letter-spacing:.18em}
+  #tc{position:fixed;right:12px;top:10px;z-index:5;font:11px "DejaVu Sans Mono",Menlo,monospace;
+    color:#5a7186;opacity:.4;letter-spacing:.1em}
+  #hud{position:fixed;right:12px;bottom:9px;z-index:5;font:11px/1.35 "DejaVu Sans Mono",Menlo,monospace;
+    color:#5a7186;opacity:.42;letter-spacing:.5px;transition:opacity 1.2s}
+  #pflag{position:fixed;left:0;right:0;bottom:15%;display:none;align-items:center;justify-content:center;z-index:7;
+    font:12px "DejaVu Sans Mono",Menlo,monospace;color:#7d93b5;letter-spacing:.5em;pointer-events:none;
+    text-shadow:0 0 12px rgba(0,0,0,.9)}
+  #toast{position:fixed;left:50%;bottom:16%;transform:translateX(-50%);z-index:8;display:none;
+    font:11px "DejaVu Sans Mono",Menlo,monospace;color:#9db4d6;letter-spacing:.2em;
+    background:rgba(6,10,20,.72);border:1px solid #24344e;border-radius:3px;padding:5px 12px}
+  #dbg{position:fixed;left:12px;bottom:9px;z-index:8;display:none;font:10px "DejaVu Sans Mono",monospace;color:#6f88a8}
+  #bench{position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:9;display:none;
+    font:12px "DejaVu Sans Mono",monospace;color:#7ee0a0;background:rgba(4,8,14,.85);
+    border:1px solid #1d3a2a;border-radius:3px;padding:6px 12px;white-space:pre}
+  #prog{position:fixed;left:0;bottom:0;height:2px;width:0;z-index:6;pointer-events:none;
+    background:linear-gradient(90deg,#2c4a78,#6fa2e8);opacity:.75}
+  #err{position:fixed;left:8px;top:34px;z-index:10;font:11px "DejaVu Sans Mono",monospace;color:#ff5555;white-space:pre;display:none}
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="c"></canvas></div>
+<div class="scan"></div><div class="vig"></div>
+
+<div id="tcard">
+<pre id="tart">### # # ###    #    #   ## ###    ##  # # #    ## ###
+ #  # # #      #   # # #    #     # # # # #   #   #
+ #  ### ##     #   ###  #   #     ##  # # #    #  ##
+ #  # # #      #   # #   #  #     #   # # #     # #
+ #  # # ###    ### # # ##   #     #   ### ### ##  ###</pre>
+  <div id="tsub">the death of a pulsar · the birth of a black hole</div>
+  <div id="tsub2">an ascii film</div>
+</div>
+
+<div id="cap"></div>
+<div id="mark">ascii cosmos · file 02</div>
+<div id="tc">T+00:00 / 01:22</div>
+<div id="hud">[space] pause &nbsp; [r] replay &nbsp; [-/+] detail &nbsp; [c] mono &nbsp; [f] fullscreen</div>
+<div id="pflag">— paused —</div>
+<div id="toast"></div>
+<div id="dbg"></div>
+<div id="bench"></div>
+<div id="prog"></div>
+<div id="err"></div>
+<noscript style="color:#889;font-family:monospace;position:fixed;left:20px;top:20px">this film needs javascript.</noscript>
+
+<script>
+"use strict";
+/* =====================================================================
+   THE LAST PULSE - an ascii film (file 02)
+   a pulsar spins in the dark, fed by a dying companion star. when it
+   grows too heavy, the core collapses: a gamma-ray flash, then an
+   event horizon. from the ruins an accretion disk forms, bending light
+   around a growing shadow: a black hole, vast and silent.
+
+   rendering: a field of light is simulated per character-cell, then
+   converted to glyphs with a 68-step ramp (small chars, many of them
+   = high "resolution"). colors are quantized to a palette and blitted
+   from a pre-rendered glyph atlas, so it runs at 60fps.
+
+   keys: space pause · r replay · -/+ detail · c monochrome · d debug · f fullscreen
+   url: ?t=SECONDS jump · p=1 pause at that time · cell=N font size · bench=1
+   ===================================================================== */
+
+/* ---------------- params & utils ---------------- */
+const Q = Object.fromEntries(new URLSearchParams(location.search));
+const clamp=(x,a,b)=>x<a?a:x>b?b:x;
+const lerp=(a,b,t)=>a+(b-a)*t;
+const TAU=Math.PI*2;
+const ease=t=>{t=clamp(t,0,1);return t*t*(3-2*t);};
+const ease3=t=>{t=clamp(t,0,1);return t*t*t;};
+const sstep=(a,b,x)=>{const t=clamp((x-a)/((b-a)||1e-9),0,1);return t*t*(3-2*t);};
+function RNG(seed){let s=seed>>>0;return function(){s=(Math.imul(s,1664525)+1013904223)>>>0;return s/4294967296;};}
+function hash2(x,y){let h=Math.imul(x|0,374761393)+Math.imul(y|0,668265263);h=(h^(h>>>13))>>>0;h=Math.imul(h,1274126177)>>>0;return ((h^(h>>>16))>>>0)/4294967296;}
+function vnoise(x,y){
+  const xi=Math.floor(x),yi=Math.floor(y),xf=x-xi,yf=y-yi;
+  const u=xf*xf*(3-2*xf),v=yf*yf*(3-2*yf);
+  const a=hash2(xi,yi),b=hash2(xi+1,yi),c=hash2(xi,yi+1),d=hash2(xi+1,yi+1);
+  return lerp(lerp(a,b,u),lerp(c,d,u),v);
+}
+function fbm(x,y){return vnoise(x,y)*0.55+vnoise(x*2.13+7.7,y*2.13+3.1)*0.28+vnoise(x*4.31+13.7,y*4.31+9.2)*0.17;}
+
+/* ---------------- glyph ramp & palette ----------------
+   the ramp is the "bit depth": 68 density levels from ' ' to '@'. */
+const RAMP=" .'`^\",:;Il!i><~+_-?][}{1)(|\\/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&8%B#@";
+const PAL=[];
+(function buildPalette(){
+  const p=(r,g,b)=>PAL.push([r,g,b]);
+  p(.07,.08,.13);                                   // near-black catch-all
+  // blackbody: deep ember -> white heat
+  [[.38,.02,.00],[.55,.07,.02],[.75,.14,.03],[.95,.25,.05],[1,.38,.10],[1,.52,.18],
+   [1,.64,.28],[1,.74,.40],[1,.82,.52],[1,.88,.64],[1,.93,.76],[1,.96,.86],[1,.98,.93],[1,1,1]]
+   .forEach(c=>p(c[0],c[1],c[2]));
+  // blues / cyans
+  [[.60,.70,1],[.72,.80,1],[.84,.89,1],[.45,.58,.95],[.32,.44,.85],[.22,.32,.72],
+   [.55,.88,1],[.75,1,1],[.40,.75,.95]].forEach(c=>p(c[0],c[1],c[2]));
+  // neutrals
+  [[.45,.47,.55],[.62,.64,.72],[.80,.82,.90],[.55,.50,.46],[.72,.66,.60],[.88,.83,.76]]
+   .forEach(c=>p(c[0],c[1],c[2]));
+  // accents
+  p(.65,.45,.90);p(.30,.65,.60);
+  p(.87,.90,.98);                                   // mono white (last)
+})();
+const MONO_PI=PAL.length-1;
+const qCache=new Int16Array(32768).fill(-1);
+function palIndex(r,g,b){
+  r=clamp(r,0,1.04);g=clamp(g,0,1.04);b=clamp(b,0,1.04);
+  const key=(((r*31)|0)<<10)|(((g*31)|0)<<5)|((b*31)|0);
+  let qi=qCache[key];if(qi>=0)return qi;
+  let best=0,bd=1e9;
+  for(let i=0;i<PAL.length;i++){const c=PAL[i],d=(c[0]-r)*(c[0]-r)+(c[1]-g)*(c[1]-g)+(c[2]-b)*(c[2]-b);
+    if(d<bd){bd=d;best=i;}}
+  qCache[key]=best;return best;
+}
+
+/* ---------------- canvas / grid ---------------- */
+const cnv=document.getElementById('c'), ctx=cnv.getContext('2d',{alpha:false});
+const FONT='"DejaVu Sans Mono","Cascadia Mono",Menlo,Consolas,"Courier New",monospace';
+let dpr=1,fontPx=9,cellW=6,cellH=9,cols=0,rows=0,AS=1.6,AW=6,AH=9,EXTX=50,EXTY=30;
+let F_L,F_R,F_G,F_B,vig,atlas;
+let auto=!Q.cell;
+if(Q.cell)fontPx=clamp(parseInt(Q.cell)||9,5,16);
+
+function rebuild(){
+  dpr=Math.min(2,window.devicePixelRatio||1);
+  cnv.width=Math.max(320,Math.round(innerWidth*dpr));
+  cnv.height=Math.max(240,Math.round(innerHeight*dpr));
+  cnv.style.width=innerWidth+'px';cnv.style.height=innerHeight+'px';
+  for(;;){
+    ctx.font=(fontPx*dpr)+'px '+FONT;
+    const w=ctx.measureText('M').width;
+    cellW=Math.max(3,Math.ceil(w));cellH=Math.max(5,Math.round(fontPx*dpr*1.02));
+    cols=Math.ceil(cnv.width/cellW);rows=Math.ceil(cnv.height/cellH);
+    if(cols*rows<=47000||fontPx>=16)break;fontPx++;
+  }
+  AS=cellH/cellW;AW=cellW;AH=cellH;
+  EXTX=(cols/2)/AS-1;EXTY=rows/2-1;
+  const N=cols*rows;
+  F_L=new Float32Array(N);F_R=new Float32Array(N);F_G=new Float32Array(N);F_B=new Float32Array(N);
+  vig=new Float32Array(N);
+  let k=0;
+  for(let j=0;j<rows;j++)for(let i=0;i<cols;i++,k++){
+    const dx=(i-cols/2)/AS,dy=j-rows/2;
+    const d=Math.sqrt(dx*dx+dy*dy)/Math.max(EXTX,EXTY);
+    vig[k]=1-0.34*Math.pow(clamp(d,0,1.4),2.2);
+  }
+  buildAtlas();initSky();
+}
+function buildAtlas(){
+  atlas=document.createElement('canvas');
+  atlas.width=AW*RAMP.length;atlas.height=AH*PAL.length;
+  const a=atlas.getContext('2d');
+  a.font=(fontPx*dpr)+'px '+FONT;a.textBaseline='middle';
+  a.fillStyle='#fff';
+  const cw=a.measureText('M').width;
+  for(let p=0;p<PAL.length;p++){
+    const c=PAL[p];a.fillStyle='rgb('+((c[0]*255)|0)+','+((c[1]*255)|0)+','+((c[2]*255)|0)+')';
+    for(let q=0;q<RAMP.length;q++){
+      const ch=RAMP[q];
+      a.fillText(ch,q*AW+(AW-cw)/2,p*AH+AH*0.54);
+    }
+  }
+}
+
+/* ---------------- world ---------------- */
+const END=82;
+let T=Q.t!==undefined?clamp(parseFloat(Q.t)||0,0,END-0.1):0;
+let paused=!!Q.p, mono=false, debugOn=false;
+let stars=[],neb=[],gals=[];
+const W={};
+
+function initSky(){
+  // stars (3 parallax layers worth of twinkle, few bright ones with cross flare)
+  const R1=RNG(20241203);
+  const n=clamp(Math.round(cols*rows/240),90,240);
+  stars=[];
+  for(let i=0;i<n;i++){
+    const pick=R1();
+    let cr=.95,cg=.96,cb=1;
+    if(pick<0.18){cr=1;cg=.85;cb=.62;}else if(pick<0.26){cr=1;cg=.62;cb=.42;}
+    else if(pick<0.55){cr=.78;cg=.84;cb=1;}
+    stars.push({x:(R1()*2-1)*EXTX,y:(R1()*2-1)*EXTY,
+      b:0.16+Math.pow(R1(),2.2)*1.1,tw:0.5+R1()*2.3,ph:R1()*TAU,
+      cr,cg,cb,layer:0.5+R1()*0.5,vx:0,vy:0,flash:0,kicked:false,dead:0});
+  }
+  // nebula band across the sky
+  const R2=RNG(777);
+  neb=[];
+  const ax=-EXTX*0.72,ay=EXTY*0.62,bx=EXTX*0.92,by=-EXTY*0.66;
+  for(let i=0;i<36;i++){
+    const u=R2(),px=lerp(ax,bx,u),py=lerp(ay,by,u)+Math.sin(u*5.1)*4+(R2()-0.5)*15;
+    const cols3=[[.30,.40,.75],[.50,.35,.80],[.25,.60,.60]],cc=cols3[(R2()*3)|0];
+    const l=(0.020+R2()*0.055)*(0.5+0.6*fbm(px*0.25,py*0.25));
+    neb.push({x:px,y:py,s:3+R2()*5.5,l,cr:cc[0],cg:cc[1],cb:cc[2]});
+  }
+  // two small galaxies
+  const R3=RNG(555);
+  gals=[];
+  for(let i=0;i<2;i++){
+    gals.push({x:(R3()*2-1)*EXTX*0.8,y:(R3()*2-1)*EXTY*0.75,ang:R3()*Math.PI,
+      len:4.5+R3()*3.5,l:0.14+R3()*0.12});
+  }
+}
+function initWorld(){
+  W.pang=-0.7;W.omega=1.15;W.acc=0;W.rs=0;W.lensK=0;W.swirl=0;W.pulse=0;
+  W.lastRingEmit=-9;W.rings=[];W.parts=[];
+  W.hot={l:0,ang:0};W.mass=0;W.fed=0;W.ringFlare=0;
+  W.SHX=0;W.SHY=0;W.debrisDone=false;W.blastDone=false;W.shockRing=false;
+  W.accStream=0;W.accFil=0;W.accJet=0;W.painted=0;
+  for(const s of stars){s.vx=s.vy=0;s.flash=0;s.kicked=false;s.dead=0;}
+}
+
+/* ---------------- field stamping helpers ----------------
+   coordinates: square units, origin at screen centre, 1 unit = 1 row.
+   AS converts square-x to columns so shapes stay round on screen.   */
+const x2i=x=>cols/2+(x+W.SHX)*AS, y2j=y=>rows/2+y+W.SHY;
+const i2x=i=>(i-cols/2)/AS-W.SHX,     j2y=j=>j-rows/2-W.SHY;
+function addCellI(i,j,l,r,g,b){
+  if(i<0||j<0||i>=cols||j>=rows)return;
+  const k=j*cols+i;F_L[k]+=l;F_R[k]+=r*l;F_G[k]+=g*l;F_B[k]+=b*l;
+}
+function splat(x,y,l,r,g,b){
+  const fx=x2i(x),fy=y2j(y);
+  let i=Math.floor(fx),j=Math.floor(fy);
+  if(i<-1||j<-1||i>cols||j>rows)return;
+  const ax=fx-i,ay=fy-j;
+  addCellI(i,j,l*(1-ax)*(1-ay),r,g,b);
+  addCellI(i+1,j,l*ax*(1-ay),r,g,b);
+  addCellI(i,j+1,l*(1-ax)*ay,r,g,b);
+  addCellI(i+1,j+1,l*ax*ay,r,g,b);
+}
+function blob(x,y,rad,l,r,g,b,hard){
+  const i0=Math.max(0,Math.floor(x2i(x-rad*AS))),i1=Math.min(cols-1,Math.ceil(x2i(x+rad*AS)));
+  const j0=Math.max(0,Math.floor(y2j(y-rad))),j1=Math.min(rows-1,Math.ceil(y2j(y+rad)));
+  const inv=1/(rad*rad),hh=hard||3.2;
+  for(let j=j0;j<=j1;j++){const dy=j2y(j)-y;
+    for(let i=i0;i<=i1;i++){const dx=i2x(i)-x;
+      const d2=(dx*dx+dy*dy)*inv;if(d2>1)continue;
+      const v=l*Math.exp(-d2*hh);if(v>0.015)addCellI(i,j,v,r,g,b);
+    }}
+}
+function ringPath(x,y,rad,l,r,g,b,mod){
+  const steps=Math.max(14,Math.ceil(TAU*rad*(AS+1)*0.55));
+  for(let s=0;s<steps;s++){
+    const a=s/steps*TAU;
+    const m=mod?mod(a):1;if(m<=0.03)continue;
+    splat(x+Math.cos(a)*rad,y+Math.sin(a)*rad,l*m,r,g,b);
+  }
+}
+function beam(x0,y0,ang,len,w0,w1,l,r,g,b){
+  const ca=Math.cos(ang),sa=Math.sin(ang);
+  const ex=x0+ca*len,ey=y0+sa*len,pad=w1+1.5;
+  const i0=Math.max(0,Math.floor(x2i(Math.min(x0,ex)-pad))),i1=Math.min(cols-1,Math.ceil(x2i(Math.max(x0,ex)+pad)));
+  const j0=Math.max(0,Math.floor(y2j(Math.min(y0,ey)-pad))),j1=Math.min(rows-1,Math.ceil(y2j(Math.max(y0,ey)+pad)));
+  for(let j=j0;j<=j1;j++){const dy=j2y(j)-y0;
+    for(let i=i0;i<=i1;i++){const dx=i2x(i)-x0;
+      const d=dx*ca+dy*sa;if(d<0||d>len)continue;
+      const o=-dx*sa+dy*ca;
+      const w=lerp(w0,w1,d/len);
+      const v=l*(1-d/len)*Math.exp(-(o*o)/(w*w*1.3));
+      if(v>0.015)addCellI(i,j,v,r,g,b);
+    }}
+}
+function shadowClear(x,y,rad,soft){
+  const i0=Math.max(0,Math.floor(x2i(x-(rad+soft)*AS))),i1=Math.min(cols-1,Math.ceil(x2i(x+(rad+soft)*AS)));
+  const j0=Math.max(0,Math.floor(y2j(y-(rad+soft)))),j1=Math.min(rows-1,Math.ceil(y2j(y+(rad+soft))));
+  for(let j=j0;j<=j1;j++){const dy=j2y(j)-y;
+    for(let i=i0;i<=i1;i++){const dx=i2x(i)-x;
+      const d=Math.sqrt(dx*dx+dy*dy);
+      const k=j*cols+i;
+      if(d<rad-soft){F_L[k]=0;F_R[k]=0;F_G[k]=0;F_B[k]=0;}
+      else if(d<rad+soft){const f=ease((d-(rad-soft))/(2*soft));
+        F_L[k]*=f;F_R[k]*=f;F_G[k]*=f;F_B[k]*=f;}
+    }}
+}
+function flashField(x,y,l){
+  const s2=2*32*32;
+  for(let j=0;j<rows;j++){const dy=j2y(j)-y;
+    for(let i=0;i<cols;i++){const dx=i2x(i)-x;
+      const v=l*(0.15+0.85*Math.exp(-(dx*dx+dy*dy)/s2));
+      if(v>0.01)addCellI(i,j,v,1,1,1);
+    }}
+}
+
+/* ---------------- accretion disk shading ---------------- */
+const TSTOPS=[[0.30,.45,.08,.03],[0.45,.85,.22,.05],[0.60,1,.45,.13],[0.72,1,.62,.25],
+  [0.85,1,.78,.45],[0.95,1,.90,.68],[1.05,1,.97,.88],[1.25,1,1,1]];
+const G_TC=[1,1,1];
+function tempColor(t){
+  if(t<=TSTOPS[0][0]){G_TC[0]=TSTOPS[0][1];G_TC[1]=TSTOPS[0][2];G_TC[2]=TSTOPS[0][3];return G_TC;}
+  for(let i=1;i<TSTOPS.length;i++){
+    if(t<=TSTOPS[i][0]){
+      const a=TSTOPS[i-1],b=TSTOPS[i],f=(t-a[0])/(b[0]-a[0]);
+      G_TC[0]=lerp(a[1],b[1],f);G_TC[1]=lerp(a[2],b[2],f);G_TC[2]=lerp(a[3],b[3],f);return G_TC;
+    }}
+  const e=TSTOPS[TSTOPS.length-1];G_TC[0]=e[1];G_TC[1]=e[2];G_TC[2]=e[3];return G_TC;
+}
+const G_DS=[0,0,0,0];
+function diskSample(rr,phi,o){ // -> G_DS = [lum, r, g, b]
+  const x=o.aIn/rr;
+  let dens=Math.pow(x,0.85);
+  const taper=1-ease((rr-o.aIn)/((o.aOut-o.aIn)*1.02));
+  dens*=0.22+0.78*taper;
+  const om=2.6*Math.pow(x,1.5)*o.shear;
+  const phiR=phi-om*o.T;
+  const sc=1.2+rr*0.16;
+  const n1=fbm(Math.cos(phiR)*sc+7.3,Math.sin(phiR)*sc+2.9);
+  dens*=0.65+0.75*n1;
+  let armPat=1;
+  if(o.arm>0.02){
+    armPat=0.5+0.5*Math.cos(2*phi-(o.wind||4.5)*Math.log(rr)+o.T*1.25);
+    dens*=1-0.93*o.arm*(1-armPat); // near-empty gaps between arms make them read
+  }
+  const temp=Math.pow(x,0.6)*o.tempScale*(1+0.10*o.arm*armPat);
+  const dop=Math.pow(1+o.dop*Math.cos(phi-Math.PI),2.2);
+  const c=tempColor(temp);
+  G_DS[0]=dens*dop*o.bright;G_DS[1]=c[0];G_DS[2]=c[1];G_DS[3]=c[2];
+  return G_DS;
+}
+/* side: 0 both (no hole yet), 1 far half (behind hole), 2 near half (in front) */
+function drawDisk(cx,cy,aIn,aOut,q,o,side){
+  const i0=Math.max(0,Math.floor(x2i(cx-aOut))),i1=Math.min(cols-1,Math.ceil(x2i(cx+aOut)));
+  const j0=Math.max(0,Math.floor(y2j(cy-aOut*q-1))),j1=Math.min(rows-1,Math.ceil(y2j(cy+aOut*q+1)));
+  const occl2=o.occl>0?Math.pow(o.occl*1.13,2):0;
+  const inv=1/aOut,invq=1/(aOut*q);
+  for(let j=j0;j<=j1;j++){const dy=j2y(j)-cy;
+    if(side===1&&dy>=-0.05)continue;
+    if(side===2&&dy<-0.05)continue;
+    for(let i=i0;i<=i1;i++){const dx=i2x(i)-cx;
+      if(side===1&&occl2>0&&dx*dx+dy*dy<occl2)continue;
+      const ex=dx*inv,ey=dy*invq;
+      const rho2=ex*ex+ey*ey;if(rho2>1)continue;
+      const rr=Math.sqrt(rho2)*aOut;if(rr<aIn)continue;
+      const phi=Math.atan2(ey,ex);
+      const s=diskSample(rr,phi,o);
+      let l=s[0];if(side===1)l*=0.8;
+      if(l>0.02)addCellI(i,j,l,s[1],s[2],s[3]);
+    }}
+}
+/* lensed image of the far side: the band that wraps over the shadow */
+function drawHalo(cx,cy,rs,o){
+  const R1u=rs*1.72,R1l=rs*1.17,r0=rs*1.02;
+  const i0=Math.max(0,Math.floor(x2i(cx-R1u))),i1=Math.min(cols-1,Math.ceil(x2i(cx+R1u)));
+  const j0=Math.max(0,Math.floor(y2j(cy-R1u))),j1=Math.min(rows-1,Math.ceil(y2j(cy+R1u)));
+  for(let j=j0;j<=j1;j++){const dy=j2y(j)-cy;
+    for(let i=i0;i<=i1;i++){const dx=i2x(i)-cx;
+      const d=Math.sqrt(dx*dx+dy*dy);
+      if(d<r0||d>R1u)continue;
+      let phi,rr,edge,mul,u;
+      if(dy<-0.12){                       // primary image: arc above the shadow
+        const al=Math.atan2(-dy,dx);
+        if(al<0.05||al>Math.PI-0.05)continue;
+        u=(d-r0)/(R1u-r0);
+        rr=o.aIn+(o.aOut-o.aIn)*Math.pow(u,0.85);
+        phi=-al;mul=1;
+        edge=sstep(0,0.24,al)*sstep(0,0.24,Math.PI-al);
+      }else if(dy>0.12){                  // secondary image: thin arc below
+        if(d>R1l)continue;
+        const al=Math.atan2(dy,dx);
+        if(al<0.06||al>Math.PI-0.06)continue;
+        u=(d-r0)/(R1l-r0);
+        rr=o.aIn+(o.aOut-o.aIn)*Math.pow(u,0.9);
+        phi=al-Math.PI;mul=0.42;
+        edge=sstep(0,0.2,al)*sstep(0,0.2,Math.PI-al);
+      }else continue;
+      const s=diskSample(rr,phi,o);
+      const l=s[0]*mul*edge*(1.2-0.25*u);
+      if(l>0.02)addCellI(i,j,l,s[1],s[2],s[3]);
+    }}
+}
+function photonRing(cx,cy,rs,l){
+  const steps=Math.max(60,Math.round(rs*AS*7));
+  for(let s=0;s<steps;s++){
+    const a=s/steps*TAU;
+    const n=fbm(Math.cos(a)*2.4+T*0.9,Math.sin(a)*2.4-T*0.7);
+    const v=l*(0.62+0.55*n)*(1+0.55*Math.cos(a-Math.PI));
+    const ca=Math.cos(a),sa=Math.sin(a);
+    splat(cx+ca*rs*1.05,cy+sa*rs*1.05,v,1,.98,.88);
+    splat(cx+ca*rs*1.11,cy+sa*rs*1.11,v*0.45,1,.92,.75);
+  }
+}
+
+/* ---------------- companion star & matter stream ---------------- */
+function companionPose(){
+  const R=17,blast=T>=28.4?Math.min(1,(T-28.4)/0.5):0;
+  const drift=T>28.4?(T-28.4)*1.15:0;
+  return{cx:-EXTX+R*0.18-drift,cy:-2.5,R,blast};
+}
+function drawCompanion(){
+  if(T<8.2)return;
+  const app=ease((T-8.2)/2.4),P=companionPose();
+  const dim=app*(1-0.6*P.blast);
+  if(dim<=0.02)return;
+  const tear=0.45+0.30*W.acc+0.25*P.blast,R=P.R,cx=P.cx,cy=P.cy;
+  const i0=Math.max(0,Math.floor(x2i(cx-R*1.8))),i1=Math.min(cols-1,Math.ceil(x2i(cx+R*1.8)));
+  const j0=Math.max(0,Math.floor(y2j(cy-R*1.2))),j1=Math.min(rows-1,Math.ceil(y2j(cy+R*1.2)));
+  for(let j=j0;j<=j1;j++){const dy=j2y(j)-cy;
+    for(let i=i0;i<=i1;i++){const dx=i2x(i)-cx;
+      const rho=Math.sqrt(dx*dx+dy*dy);if(rho>R*1.75)continue;
+      const ang=Math.atan2(dy,dx),ca=Math.cos(ang);
+      const Reff=R*(1+tear*0.85*Math.pow(Math.max(0,ca),3))*(1-tear*0.20*Math.pow(Math.max(0,-ca),2));
+      if(rho>Reff)continue;
+      const q=rho/Reff;
+      let l=(0.40+0.60*Math.sqrt(Math.max(0,1-q*q)))*dim*1.05;
+      l*=0.72+0.55*fbm(i*0.16,j*0.16+T*0.33);
+      if(P.blast>0)l*=1-0.55*Math.max(0,fbm(i*0.3+T*2.2,j*0.3)-0.35)*P.blast;
+      if(l<=0.02)continue;
+      const heat=Math.max(0,ca)*Math.max(0,1-q)*W.acc;
+      addCellI(i,j,l,1,0.40+0.25*heat,0.16+0.24*heat);
+    }}
+}
+function bez(p0,p1,p2,p3,s){
+  const u=1-s;
+  return[u*u*u*p0[0]+3*u*u*s*p1[0]+3*u*s*s*p2[0]+s*s*s*p3[0],
+         u*u*u*p0[1]+3*u*u*s*p1[1]+3*u*s*s*p2[1]+s*s*s*p3[1]];
+}
+function streamPath(){
+  const P=companionPose();
+  const p0=[P.cx+P.R*1.15,P.cy+0.4];
+  return[p0,[p0[0]+15,p0[1]-6.5],[W.bx-16,W.by+11.5],[W.bx-3.0,W.by+0.8]];
+}
+function streamBed(alpha){
+  const sp=streamPath(),steps=54;
+  for(let s=0;s<=steps;s++){
+    const q=bez(sp[0],sp[1],sp[2],sp[3],s/steps);
+    splat(q[0],q[1],alpha*(0.75+0.5*fbm(s*0.13,T*2.2)),1,0.5,0.28);
+  }
+}
+
+/* ---------------- particles ---------------- */
+function spawnStream(){W.parts.push({t:0,s:Math.random()*0.05,l:1.1+Math.random()*0.9});}
+function spawnDebris(){
+  const R=Math.random;
+  for(let i=0;i<110;i++){
+    const a=R()*TAU,r=1+R()*5;
+    const dxu=Math.cos(a),dyu=Math.sin(a);
+    const sp=6+R()*14,vt=sp*(0.55+R()*0.5),vr=sp*(0.35+R()*0.4);
+    const warm=R()<0.55;
+    W.parts.push({t:2,x:W.bx+dxu*r,y:W.by+dyu*r,
+      vx:dxu*vr-dyu*vt,vy:dyu*vr+dxu*vt,
+      l:0.35+R()*0.55,age:0,life:25+R()*10,
+      cr:warm?1:0.75,cg:warm?0.85:0.9,cb:warm?0.65:1});
+  }
+}
+function spawnBlast(){
+  const P=companionPose(),R=Math.random;
+  for(let i=0;i<46;i++){
+    const a=R()*TAU,r=P.R*(0.55+R()*0.5);
+    W.parts.push({t:2,x:P.cx+Math.cos(a)*r,y:P.cy+Math.sin(a)*r,
+      vx:Math.cos(a)*(4+R()*8)+(R()-0.5)*4,vy:Math.sin(a)*(4+R()*8)+(R()-0.5)*4,
+      l:0.5+R()*0.6,age:0,life:4+R()*3,cr:1,cg:0.5,cb:0.3});
+  }
+}
+function spawnFilament(){
+  const aIn=W.rs*1.42+0.6;
+  W.parts.push({t:4,a:Math.random()*TAU,rr:aIn*1.10+Math.random()*2,rr0:aIn*1.10+2,va:0.5});
+}
+function spawnJetblob(){
+  const R=Math.random;
+  W.parts.push({t:3,s:W.rs*1.25,v:16+R()*10,up:R()<0.5,o:(R()-0.5)*1.4,l:0.55+R()*0.45});
+}
+function updateParts(dt){
+  for(let k=W.parts.length-1;k>=0;k--){
+    const p=W.parts[k];let alive=true;
+    if(p.t===0){ // riding the matter stream
+      p.s+=(0.20+0.95*p.s*p.s)*dt*1.45;
+      if(p.s>=1){p.t=1;p.rad=7.6;p.a=Math.PI-0.4+Math.random()*0.5;}
+      else{const sp=streamPath(),q=bez(sp[0],sp[1],sp[2],sp[3],p.s);
+        const q2=bez(sp[0],sp[1],sp[2],sp[3],Math.max(0,p.s-0.035));
+        splat(q2[0],q2[1],p.l*0.4,1,0.62,0.4);
+        splat(q[0],q[1],p.l,1,0.8,0.58);}
+    }else if(p.t===1){ // spiralling onto the pulsar
+      p.rad-=(2.0+(7.6-p.rad)*0.5)*dt*1.35;
+      p.a+=(2.1+24/(p.rad+3))*dt;
+      if(p.rad<2.5){W.hot.l=1.1;W.hot.ang=p.a;W.mass=Math.min(2.5,W.mass+0.012);alive=false;}
+      else{p.x=W.bx+Math.cos(p.a)*p.rad;p.y=W.by+Math.sin(p.a)*p.rad;
+        splat(p.x,p.y,p.l*1.25,1,0.82,0.6);}
+    }else if(p.t===2){ // free debris, pulled by gravity
+      const dx=W.bx-p.x,dy=W.by-p.y,r=Math.sqrt(dx*dx+dy*dy)||0.001;
+      const am=Math.min(55,1400/(r*r+9));
+      p.vx+=dx/r*am*dt;p.vy+=dy/r*am*dt;
+      p.vx*=Math.exp(-0.06*dt);p.vy*=Math.exp(-0.06*dt);
+      p.x+=p.vx*dt;p.y+=p.vy*dt;p.age+=dt;
+      if(T>34&&r<W.rs*1.5){W.fed=Math.min(1.6,W.fed+0.006);W.ringFlare=Math.min(1,W.ringFlare+0.1);alive=false;}
+      else{
+        const heat=1+1.3*clamp(1-r/26,0,1);
+        const l=p.l*heat*Math.exp(-p.age*0.018);
+        splat(p.x,p.y,l,p.cr,p.cg,p.cb);
+        splat(p.x-p.vx*0.09,p.y-p.vy*0.09,l*0.5,p.cr,p.cg,p.cb);
+        if(p.age>p.life)alive=false;
+      }
+    }else if(p.t===3){ // jet blob (launched outside the horizon)
+      p.s+=dt*p.v;
+      if(p.s>EXTY*1.2)alive=false;
+      else{
+        const prec=0.055*Math.sin(T*0.53);
+        const a=(p.up?-Math.PI/2:Math.PI/2)+prec;
+        const x=W.bx+Math.cos(a)*p.s-Math.sin(a)*p.o,y=W.by+Math.sin(a)*p.s+Math.cos(a)*p.o;
+        splat(x,y,p.l*(1-(p.s-W.rs*1.25)/(EXTY*1.2-W.rs*1.25)),0.6,0.78,1);
+      }
+    }else if(p.t===4){ // filament peeling off the disk inner edge
+      const u=1-p.rr/p.rr0;
+      p.rr-=(1.2+5.0*u*u)*dt*1.6;
+      p.a+=(2.6+4.0*(p.rr0/Math.max(1,p.rr)))*dt*0.5;
+      if(p.rr<W.rs*1.08){W.fed=Math.min(1.6,W.fed+0.004);W.ringFlare=Math.min(1,W.ringFlare+0.12);alive=false;}
+      else{
+        const x=W.bx+Math.cos(p.a)*p.rr,y=W.by+Math.sin(p.a)*p.rr;
+        splat(x,y,1.0,1,0.92,0.72);
+        splat(W.bx+Math.cos(p.a-0.22)*(p.rr+0.5),W.by+Math.sin(p.a-0.22)*(p.rr+0.5),0.5,1,0.85,0.6);
+        splat(W.bx+Math.cos(p.a-0.44)*(p.rr+1.1),W.by+Math.sin(p.a-0.44)*(p.rr+1.1),0.25,1,0.8,0.55);
+      }
+    }
+    if(!alive){W.parts[k]=W.parts[W.parts.length-1];W.parts.pop();}
+  }
+}
+
+/* ---------------- world update (per frame) ---------------- */
+function holeR(t){
+  if(t<33.5)return 0;
+  const g1=ease((t-33.5)/3.0)*9.0;
+  if(t<47)return g1;
+  return 9.0+8.5*ease(Math.min(1,(t-47)/24));
+}
+function respawnStar(s){
+  const r=Math.max(EXTX,EXTY)*(0.85+Math.random()*0.35),a=Math.random()*TAU;
+  s.x=W.bx+Math.cos(a)*r;s.y=W.by+Math.sin(a)*r;
+  s.vx=s.vy=0;s.kicked=false;s.dead=0;s.flash=0.8;
+}
+function updateWorld(dt){
+  W.bx=-EXTX*0.07;W.by=0;
+  W.acc=ease((T-8)/6);
+  W.rs=holeR(T);W.lensK=1.9*ease((T-34)/5);W.swirl=ease((T-40)/7);
+  // pulsar spin
+  if(T<28.4){
+    W.omega=1.15+W.acc*1.05+ease((T-20)/4)*2.2+ease3((T-24)/4.4)*3.0;
+    W.pang+=W.omega*dt;
+  }
+  // camera shake (collapse & flash)
+  let amp=0;
+  if(T>24&&T<30.5)amp=2.4*ease3((T-24)/4.4)*(1-ease((T-29)/1.5));
+  W.SHX=(fbm(T*8.7,1.2)-0.5)*2*amp;W.SHY=(fbm(T*9.9,5.1)-0.5)*2*amp;
+  // lighthouse strobe: peaks when a beam sweeps past the viewer
+  let pulse=0;
+  if(T<28.4){
+    const VA=2.25;
+    for(let o=0;o<2;o++){
+      let d=W.pang+o*Math.PI-VA;d=Math.atan2(Math.sin(d),Math.cos(d));
+      pulse=Math.max(pulse,Math.exp(-(d*d)/(2*0.16*0.16)));
+    }
+  }
+  W.pulse=pulse;
+  if(pulse>0.55&&T-W.lastRingEmit>0.5/Math.max(0.8,W.omega||1)){
+    W.rings.push({x:W.bx,y:W.by,r:3.2,v:24,age:0,l:0.5+0.55*pulse,cr:.55,cg:.85,cb:1});
+    W.lastRingEmit=T;
+  }
+  // supernova shock ring
+  if(T>=28.4&&!W.shockRing){
+    W.shockRing=true;
+    W.rings.push({x:W.bx,y:W.by,r:4,v:46,age:0,l:7.5,cr:1,cg:.82,cb:.55});
+    W.rings.push({x:W.bx,y:W.by,r:3,v:36,age:0,l:2.2,cr:1,cg:.75,cb:.5});
+    W.debrisDone||((W.debrisDone=true),spawnDebris());
+  }
+  if(T>=28.5&&!W.blastDone){W.blastDone=true;spawnBlast();}
+  // rings
+  for(let k=W.rings.length-1;k>=0;k--){
+    const g=W.rings[k];g.age+=dt;g.r+=g.v*dt;
+    const l=g.l*Math.exp(-g.age*0.45)/(1+g.r*0.09);
+    if(l<0.02){W.rings[k]=W.rings[W.rings.length-1];W.rings.pop();continue;}
+    ringPath(g.x,g.y,g.r,l,g.cr,g.cg,g.cb,null);
+    if(g.l>3)ringPath(g.x,g.y,g.r*0.94,l*0.5,g.cr,g.cg,g.cb,null); // thick shock front
+  }
+  // emissions
+  if(T>8.6&&T<24){
+    W.accStream+=42*(1-ease((T-22)/2))*dt;
+    while(W.accStream>1){W.accStream--;spawnStream();}
+  }
+  if(T>8.8&&T<27.5){
+    const bl=0.30*(1-ease((T-24.5)/2.5));
+    if(bl>0.01)streamBed(bl);
+  }
+  if(T>47.5){
+    W.accFil+=(1.1+0.5*fbm(T*0.3,9.9))*dt;
+    while(W.accFil>1){W.accFil--;spawnFilament();}
+  }
+  const lt=T-47,jw=sstep(13,15.5,lt)*(1-sstep(25,28,lt));
+  if(jw>0.05){
+    W.accJet+=14*jw*dt;
+    while(W.accJet>1){W.accJet--;spawnJetblob();}
+  }
+  updateParts(dt);
+  // stars
+  for(const s of stars){
+    let l=s.b*(0.78+0.28*Math.sin(T*s.tw+s.ph));
+    if(s.flash>0.01){l+=s.flash*1.4;s.flash*=Math.exp(-1.6*dt);}
+    if(T>28.4&&T<37)l*=1-0.45*sstep(28.4,29.2,T)*(1-sstep(33,37,T)); // blast washes out the sky
+    s.x+=s.vx*dt;s.y+=s.vy*dt;
+    s.vx*=Math.exp(-0.22*dt);s.vy*=Math.exp(-0.22*dt);
+    s.x-=dt*0.10*s.layer;
+    if(T>28.4&&!s.kicked){
+      const d=Math.sqrt((s.x-W.bx)*(s.x-W.bx)+(s.y-W.by)*(s.y-W.by));
+      if(d<4+(T-28.4)*46){
+        s.kicked=true;const u=1/Math.max(0.001,d),sp=2.0+Math.random()*3.5;
+        s.vx+=(s.x-W.bx)*u*sp;s.vy+=(s.y-W.by)*u*sp;s.flash=1.1;
+      }
+    }
+    if(W.swirl>0.01&&W.rs>1){
+      const dx=s.x-W.bx,dy=s.y-W.by,r=Math.sqrt(dx*dx+dy*dy);
+      if(r>0.5&&r<Math.max(EXTX,EXTY)*1.3){
+        const om=2.6*W.swirl/(1+Math.pow(r/W.rs,1.6));
+        const da=om*dt,c=Math.cos(da),sn=Math.sin(da);
+        s.x=W.bx+dx*c-dy*sn;s.y=W.by+dx*sn+dy*c;
+      }
+    }
+    if(s.x<-EXTX-3)s.x+=EXTX*2+6;
+    if(s.y<-EXTY-3)s.y+=EXTY*2+6;else if(s.y>EXTY+3)s.y-=EXTY*2+6;
+    // lensing & occlusion near the hole
+    if(W.rs>0.5&&W.lensK>0.01){
+      const dx=s.x-W.bx,dy=s.y-W.by,r=Math.sqrt(dx*dx+dy*dy);
+      const edge=sstep(W.rs*1.02,W.rs*1.35,r);
+      if(edge<=0){
+        if(T>48){s.dead+=dt;if(s.dead>1.2)respawnStar(s);}
+        continue;
+      }
+      l*=edge;
+      const def=W.lensK*W.rs*W.rs/r;
+      if(def>0.05){
+        const r2=r+def,ux=dx/r,uy=dy/r;
+        const x=W.bx+ux*r2,y=W.by+uy*r2,mag=1+def/r*1.35;
+        const tx=-uy,ty=ux,n=1+Math.min(2,(def/(W.rs*0.5))|0);
+        for(let q2=0;q2<n;q2++){
+          const off=(q2-(n-1)/2)*def*0.42;
+          splat(x+tx*off,y+ty*off,l*mag*(q2===0?1:0.45),s.cr,s.cg,s.cb);
+        }
+      }else splat(s.x,s.y,l,s.cr,s.cg,s.cb);
+    }else{
+      splat(s.x,s.y,l,s.cr,s.cg,s.cb);
+      if(s.b>1.12){
+        splat(s.x+1.1,s.y,l*0.18,s.cr,s.cg,s.cb);splat(s.x-1.1,s.y,l*0.18,s.cr,s.cg,s.cb);
+        splat(s.x,s.y+1.1,l*0.18,s.cr,s.cg,s.cb);splat(s.x,s.y-1.1,l*0.18,s.cr,s.cg,s.cb);
+      }
+    }
+  }
+  // nebula & galaxies (lensed once the horizon exists)
+  for(const b of neb){
+    let x=b.x,y=b.y,m=1;
+    if(W.rs>0.5&&W.lensK>0.01){
+      const dx=x-W.bx,dy=y-W.by,r=Math.sqrt(dx*dx+dy*dy);
+      if(r<W.rs*1.15)continue;
+      const def=W.lensK*W.rs*W.rs/r;
+      if(def>0.05){const r2=r+def;x=W.bx+dx/r*r2;y=W.by+dy/r*r2;m=Math.min(1.7,1+def/r);}
+    }
+    blob(x,y,b.s,b.l*m,b.cr,b.cg,b.cb,2.4);
+  }
+  for(const g of gals){
+    for(let m2=-1;m2<=1;m2+=0.5){
+      const gx=g.x+Math.cos(g.ang)*g.len*m2,gy=g.y+Math.sin(g.ang)*g.len*m2*0.5;
+      blob(gx,gy,1.6+(1-Math.abs(m2))*1.4,g.l*(1-Math.abs(m2)*0.55),0.75,0.8,1,2.4);
+    }
+  }
+  // decays
+  W.hot.l*=Math.exp(-2.6*dt);
+  W.ringFlare*=Math.exp(-1.8*dt);
+}
+
+/* ---------------- stages ---------------- */
+function starPhase(){ // act i & ii: the pulsar, fed, then collapsing (T < 32)
+  const acc=W.acc;
+  const wob=ease((T-20)/4);
+  const col=ease3((T-24)/4.4);
+  const flash=T>=28.4,fa=T-28.4;
+  const px=W.bx,py=W.by;
+  const theta=W.pang+wob*0.45*Math.sin(T*5.1)+col*0.7*Math.sin(T*9.3);
+  // core
+  const flick=0.8+0.35*fbm(T*3.3,7.7);
+  let coreL=(1.25+acc*0.85)*flick*(1+col*10.5)*(1+1.6*W.pulse);
+  if(T>17)coreL*=1-0.35*Math.max(0,fbm(T*1.3,21.7)-0.55)*2.2;
+  const coreR=2.7+acc*0.6-col*2.0;
+  if(coreR>0.4&&!flash){
+    blob(px,py,coreR*1.9,coreL*0.40,0.72,0.82,1);
+    blob(px,py,coreR*0.78,coreL*1.35,0.95,0.97,1);
+    blob(px,py,coreR*0.42,coreL*2.2,1,1,1);
+  }
+  // rotating beams
+  if(!flash&&col<1){
+    const len=Math.sqrt(EXTX*EXTX+EXTY*EXTY)*0.72*(1-0.72*col);
+    const gate=(0.55+0.45*fbm(T*7.3,3.1))*(1-0.55*col)*(1+0.8*W.pulse);
+    const bl=(2.3+acc*1.2)*gate;
+    beam(px,py,theta,len,1.3+acc*0.3,8.5,bl*0.8,0.60,0.72,1);
+    beam(px,py,theta,len*0.96,0.22,1.3,bl,0.88,0.93,1);
+    beam(px,py,theta+Math.PI,len,1.3+acc*0.3,8.5,bl*0.8,0.60,0.72,1);
+    beam(px,py,theta+Math.PI,len*0.96,0.22,1.3,bl,0.88,0.93,1);
+  }
+  // rotating magnetic field arcs
+  if(!flash){
+    for(let m=0;m<3;m++){
+      const rr=4.6+m*2.6;
+      ringPath(px,py,rr,0.042*(1-col*0.8),0.16,0.42,0.62,
+        a=>0.22+0.78*Math.pow(0.5+0.5*Math.cos(2*(a-theta)),2));
+    }
+  }
+  // small accretion disk growing around it
+  if(T>10.5&&col<1){
+    const grow=ease((T-10.5)/9);
+    const aO=(3.1+grow*8.5)*(1-0.85*col);
+    const aI=2.5*(1-0.5*col);
+    if(aO>aI+0.8)
+      drawDisk(px,py,aI,aO,0.46,{aIn:aI,aOut:aO,bright:0.34+0.56*grow,tempScale:0.78,
+        arm:0.35*(1-grow),shear:1.4,dop:0.22,T,occl:0},0);
+  }
+  // hot spot where stream matter lands
+  if(W.hot.l>0.02&&coreR>0.4){
+    blob(px+Math.cos(W.hot.ang)*coreR*1.1,py+Math.sin(W.hot.ang)*coreR*1.1,1.6,W.hot.l*1.4,1,0.85,0.6);
+  }
+  drawCompanion();
+  // the flash: white-out, shock, gamma-ray burst, fading ember
+  if(flash){
+    const wl=3.6*Math.exp(-fa*5.0);
+    if(wl>0.03)flashField(px,py,wl);
+    if(fa>0.12){
+      const jl=3.0*Math.exp(-fa*1.1);
+      if(jl>0.03){
+        const jl2=Math.min(EXTY*2,6+fa*150);
+        beam(px,py,-Math.PI/2,jl2,3.2,1.4,jl,0.72,0.85,1);
+        beam(px,py,Math.PI/2,jl2,3.2,1.4,jl,0.72,0.85,1);
+        beam(px,py,-Math.PI/2,jl2,0.6,0.35,jl*1.5,0.95,0.98,1);
+        beam(px,py,Math.PI/2,jl2,0.6,0.35,jl*1.5,0.95,0.98,1);
+      }
+    }
+    const emb=1.5*Math.exp(-Math.max(0,fa-0.8)*1.15);
+    if(emb>0.03&&fa>0.8)blob(px,py,1.4,emb,1,0.72,0.4);
+  }
+}
+function stageEmerging(){ // act iii: the horizon forms (32 <= T < 47)
+  const bx=W.bx,by=W.by,rs=W.rs,lt=T-32;
+  if(lt<1.6){const emb=1.5*Math.exp(-lt*1.15);if(emb>0.02)blob(bx,by,1.5,emb,1,0.72,0.4);}
+  const P=ease((T-36)/3.2);
+  const dP=ease((T-38.5)/8);
+  // act iii choreography: the ruins first gather into a face-on whirlpool
+  // of spiral arms, then the view settles edge-on for act iv
+  const dW=ease((T-38.5)/5);              // whirlpool grows fast
+  const tilt=ease((T-40)/6);              // then tilts toward edge-on
+  const q3=lerp(0.9,0.22,tilt);
+  const armA=1.25*(1-ease((T-41)/5))+0.08;
+  const aI=rs*1.15+0.3,aO=12+dW*18;
+  const opts={aIn:aI,aOut:aO,bright:(0.55+1.1*dP)*(0.75+0.5*W.mass),
+    tempScale:0.7+0.32*dP,arm:armA,wind:13,shear:1.25,dop:0.34,T,occl:rs};
+  if(dP>0.01)drawDisk(bx,by,aI,aO,q3,opts,1);
+  if(rs>0.5)shadowClear(bx,by,rs,0.6);
+  if(dP>0.35)drawHalo(bx,by,rs,{...opts,bright:opts.bright*sstep(0.55,0.25,q3)});
+  if(P>0.01)photonRing(bx,by,rs,(0.5+2.2*P)*(1+W.ringFlare*0.9));
+  if(dP>0.01)drawDisk(bx,by,aI,aO,q3,opts,2);
+}
+function stageGargantua(){ // act iv: the black hole (T >= 47)
+  const bx=W.bx,by=W.by,rs=W.rs,lt=T-47;
+  const aI=rs*1.42;
+  const aO=Math.min(EXTX*0.60,EXTY*1.5,30+ease(Math.min(1,lt/22))*24);
+  const bright=0.92+0.2*fbm(T*0.37,8.8)+Math.min(0.45,W.fed*0.5)+Math.min(0.3,W.mass*0.12);
+  const opts={aIn:aI,aOut:aO,bright,tempScale:1.0,arm:0.12,shear:1.0,dop:0.42,T,occl:rs};
+  drawDisk(bx,by,aI,aO,0.20,opts,1);
+  shadowClear(bx,by,rs,0.55);
+  drawHalo(bx,by,rs,opts);
+  photonRing(bx,by,rs,(3.2+0.7*fbm(T*0.9,2.2))*(1+W.ringFlare));
+  drawDisk(bx,by,aI,aO,0.20,opts,2);
+  // faint precessing jets: the lighthouse returns, in x-rays
+  const jw=sstep(13,15.5,lt)*(1-sstep(25,28,lt));
+  if(jw>0.02){
+    const l=0.34*jw*(0.75+0.45*fbm(T*0.8,4.4));
+    const prec=0.055*Math.sin(T*0.53);
+    const off=rs*1.18; // launch outside the horizon: never cross the shadow
+    beam(bx+Math.cos(-Math.PI/2+prec)*off,by+Math.sin(-Math.PI/2+prec)*off,
+      -Math.PI/2+prec,EXTY*1.9-off,0.8,2.6,l,0.55,0.75,1);
+    beam(bx+Math.cos(Math.PI/2+prec)*off,by+Math.sin(Math.PI/2+prec)*off,
+      Math.PI/2+prec,EXTY*1.9-off,0.8,2.6,l,0.55,0.75,1);
+  }
+}
+function drawStage(){
+  if(T<32)starPhase();
+  else if(T<47)stageEmerging();
+  else stageGargantua();
+}
+
+/* ---------------- painter ---------------- */
+function exposure(t){
+  let e=Math.min(1,ease(t/1.4));
+  if(t>30&&t<33.5)e*=lerp(1,0.13,ease((t-30)/2));
+  else if(t>=33.5&&t<36)e*=lerp(0.13,1,ease((t-33.5)/2.5));
+  if(t>78.5)e*=1-ease((t-78.5)/3);
+  return e;
+}
+function paint(){
+  const e=exposure(T),RL=RAMP.length-1,N=cols*rows;
+  ctx.fillStyle='#000';ctx.fillRect(0,0,cnv.width,cnv.height);
+  let painted=0;
+  for(let j=0;j<rows;j++){
+    const base=j*cols,yv=j*AH;
+    for(let i=0;i<cols;i++){
+      const k=base+i;
+      let L=F_L[k];
+      if(L<=0.02)continue;
+      const w=L;
+      L*=vig[k]*e;
+      if(L<=0.012)continue;
+      let r,g,b;
+      if(mono){r=0.86;g=0.89;b=0.95;}
+      else{
+        r=F_R[k]/w;g=F_G[k]/w;b=F_B[k]/w;
+        const m=r>g?(r>b?r:b):(g>b?g:b);
+        r+=(m-r)*0.30;g+=(m-g)*0.30;b+=(m-b)*0.30;
+      }
+      const Lm=1-Math.exp(-1.45*L);
+      let ci=1+(((Lm*(RL-1))+(hash2(i,j)-0.5)*0.7)|0);
+      if(ci<1)ci=1;else if(ci>RL)ci=RL;
+      const pi=mono?MONO_PI:palIndex(r,g,b);
+      ctx.drawImage(atlas,ci*AW,pi*AH,AW,AH,i*AW,yv,AW,AH);
+      painted++;
+    }
+  }
+  W.painted=painted;
+}
+
+/* ---------------- ui ---------------- */
+const CAPS=[
+  [2.6,7.6,"somewhere in the dark, a lighthouse spins — seven hundred flashes every second"],
+  [9.2,13.6,"its dying companion bleeds matter across the gap"],
+  [14.6,19.2,"the stolen mass tips the scale, past what matter can bear"],
+  [21.0,24.6,"the spin decays · the core gives way"],
+  [25.8,28.3,"collapse, in a heartbeat — a gamma-ray scream escapes the poles"],
+  [30.8,35.2,"then, silence, where a star used to be"],
+  [36.6,40.4,"an event horizon swallows the last of the light"],
+  [41.6,46.2,"the ruins spiral home, glowing hotter as they fall"],
+  [48.6,53.4,"a young black hole, already ten suns heavy"],
+  [55.0,59.6,"the far side of the disk bends over the shadow"],
+  [61.6,66.0,"twin jets restart the lighthouse — this time, in x-rays"],
+  [69.0,74.0,"the last pulse was silence"]
+];
+const SCENES=[[0,"i · the pulsar"],[20,"ii · collapse"],[32,"iii · event horizon"],[47,"iv · the black hole"]];
+const capEl=document.getElementById('cap'),titleEl=document.getElementById('tcard'),
+  tcEl=document.getElementById('tc'),progEl=document.getElementById('prog'),
+  dbgEl=document.getElementById('dbg'),hudEl=document.getElementById('hud');
+let lastCap=null,frameN=0,ema=0;
+function fmt(t){const m=Math.floor(t/60),s=Math.floor(t%60);return String(m).padStart(2,'0')+':'+String(s).padStart(2,'0');}
+function ui(){
+  let cap='';
+  for(const c of CAPS)if(T>=c[0]&&T<=c[1]){cap=c[2];break;}
+  if(cap!==lastCap){capEl.textContent=cap;capEl.style.opacity=cap?1:0;lastCap=cap;}
+  titleEl.style.opacity=(ease((T-0.5)/0.9)*(1-ease((T-5.6)/0.9))).toFixed(3);
+  hudEl.style.opacity=T>10?0:0.42;
+  if(frameN%12===0){
+    let sc=SCENES[0][1];
+    for(const s of SCENES)if(T>=s[0])sc=s[1];
+    tcEl.textContent='T+'+fmt(T)+' / '+fmt(END)+' · '+sc;
+    progEl.style.width=(T/END*100).toFixed(2)+'%';
+  }
+  if(debugOn&&frameN%20===0)
+    dbgEl.textContent=('fps '+(ema>0?(1000/ema).toFixed(0):'--')+' · frame '+ema.toFixed(1)+'ms · grid '+cols+'x'+rows+
+      ' · glyphs '+W.painted+' · font '+fontPx+'px'+(auto?' auto':''));
+}
+function toast(msg){
+  const t=document.getElementById('toast');
+  t.textContent=msg;t.style.display='block';
+  clearTimeout(toast._t);toast._t=setTimeout(()=>t.style.display='none',1600);
+}
+
+/* ---------------- main loop ---------------- */
+function step(dt){
+  F_L.fill(0);F_R.fill(0);F_G.fill(0);F_B.fill(0);
+  updateWorld(dt);
+  drawStage();
+  paint();
+  ui();
+}
+let last=performance.now();
+function frame(now){
+  const dt=Math.min(0.05,(now-last)/1000)||0.016;last=now;
+  if(!paused&&!ffBusy){
+    T+=dt;
+    if(T>=END){T=0;initWorld();}
+    const t0=performance.now();
+    step(dt);
+    const ms=performance.now()-t0;
+    ema=ema?ema*0.92+ms*0.08:ms;frameN++;
+    if(auto&&frameN>300&&frameN%160===0){
+      if(ema>21&&fontPx<14){fontPx++;rebuild();toast('detail '+fontPx+'px (auto)');}
+      else if(ema<11.5&&fontPx>7){fontPx--;rebuild();toast('detail '+fontPx+'px (auto)');}
+    }
+  }
+  requestAnimationFrame(frame);
+}
+
+/* ---------------- controls ---------------- */
+const pflag=document.getElementById('pflag');
+function setPaused(p){paused=p;pflag.style.display=p?'flex':'none';}
+addEventListener('keydown',e=>{
+  const k=e.key;
+  if(k===' '){setPaused(!paused);e.preventDefault();}
+  else if(k==='r'||k==='R'){T=0;initWorld();setPaused(false);}
+  else if(k==='+'||k==='='){setFont(fontPx+1);}
+  else if(k==='-'||k==='_'){setFont(fontPx-1);}
+  else if(k==='f'||k==='F'){
+    if(document.fullscreenElement)document.exitFullscreen&&document.exitFullscreen();
+    else document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen().catch(()=>{});
+  }
+  else if(k==='c'||k==='C'){mono=!mono;toast('monochrome '+(mono?'on':'off'));}
+  else if(k==='d'||k==='D'){debugOn=!debugOn;dbgEl.style.display=debugOn?'block':'none';}
+});
+function setFont(px){
+  px=clamp(px,5,16);if(px===fontPx)return;
+  fontPx=px;auto=false;rebuild();toast('detail '+fontPx+'px (fixed)');
+}
+cnv.addEventListener('click',()=>setPaused(!paused));
+let rsT=null;
+addEventListener('resize',()=>{clearTimeout(rsT);rsT=setTimeout(()=>{rebuild();if(paused)step(1/60);},250);});
+
+/* ---------------- error trap ---------------- */
+function showErr(e){
+  const d=document.getElementById('err');
+  d.style.display='block';d.textContent='error: '+(e&&e.message?e.message:e);
+}
+addEventListener('error',ev=>showErr(ev.error||ev.message));
+
+/* ---------------- boot ---------------- */
+function runBench(){
+  const targets=[15,29,55],res=[];
+  let ti=0,frame=0,t0=0;
+  function tick(){
+    const bt=targets[ti];
+    const budget=performance.now()+40; // stay responsive in 40ms slices
+    while(performance.now()<budget&&frame<102){
+      if(frame===0){T=bt;initWorld();}
+      if(frame===12)t0=performance.now();
+      step(1/60);frame++;
+    }
+    if(frame>=102){
+      res.push('t='+bt+'s '+((performance.now()-t0)/90).toFixed(2)+'ms');
+      ti++;frame=0;
+    }
+    if(ti<targets.length){setTimeout(tick,0);return;}
+    const b=document.getElementById('bench');
+    b.style.display='block';
+    b.textContent='BENCH  '+res.join('  ·  ')+'  @ '+cols+'x'+rows+' grid, font '+fontPx+'px';
+    window.__benchDone=true;
+  }
+  tick();
+}
+let ffBusy=false;
+function boot(){
+  rebuild();initWorld();
+  if(Q.bench){setTimeout(runBench,30);return;}
+  if(paused){
+    // fast-forward the simulation to the requested moment (chunked so the
+    // page stays responsive), then hold on that frame
+    const target=T;T=0;let k=0;
+    const n=Math.max(1,Math.min(1700,Math.round(target*24)));
+    ffBusy=true;
+    const chunk=()=>{
+      const tEnd=performance.now()+45;
+      while(k<n&&performance.now()<tEnd){T=target*(k+1)/n;step(1/24);k++;}
+      if(k<n){setTimeout(chunk,0);return;}
+      T=target;step(1/24);ffBusy=false;window.__ffDone=true;setPaused(true);
+    };
+    setTimeout(chunk,30);
+  }
+  last=performance.now();
+  requestAnimationFrame(frame);
+}
+try{boot();}catch(e){showErr(e);}
+</script>
+</body>
+</html>
